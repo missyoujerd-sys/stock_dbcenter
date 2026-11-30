@@ -16,7 +16,10 @@ import {
   Barcode,
   ShieldCheck,
   ShieldX,
+  ShieldAlert,
+  Lock,
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   Clock,
   FileText,
@@ -37,11 +40,34 @@ import {
   getJobBucket,
 } from '../../services/jobSearchService';
 
-function playBeep(type: 'success' | 'error') {
+function playBeep(type: 'success' | 'error' | 'alarm') {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
+
+    if (type === 'alarm') {
+      const pulses = [
+        { offset: 0, freq: 880 },
+        { offset: 0.16, freq: 587.33 },
+        { offset: 0.34, freq: 880 },
+        { offset: 0.52, freq: 523.25 },
+      ];
+      pulses.forEach(({ offset, freq }) => {
+        const pulseOsc = ctx.createOscillator();
+        const pulseGain = ctx.createGain();
+        pulseOsc.connect(pulseGain);
+        pulseGain.connect(ctx.destination);
+        pulseOsc.type = 'sawtooth';
+        pulseOsc.frequency.setValueAtTime(freq, ctx.currentTime + offset);
+        pulseGain.gain.setValueAtTime(0.16, ctx.currentTime + offset);
+        pulseGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.14);
+        pulseOsc.start(ctx.currentTime + offset);
+        pulseOsc.stop(ctx.currentTime + offset + 0.15);
+      });
+      return;
+    }
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -104,6 +130,37 @@ export default function JobSearch() {
   const [savingApi, setSavingApi] = useState(false);
   const [apiTestResult, setApiTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [updatingStage, setUpdatingStage] = useState(false);
+  const [securityLockAlert, setSecurityLockAlert] = useState<{
+    seq: number;
+    jobNumber: string;
+    equipmentName: string;
+    completedAt?: string;
+    completedBy?: string;
+  } | null>(null);
+
+  const isJobCompletedLocked = useCallback(
+    (job: JobRecord | null | undefined) =>
+      Boolean(job && !isAdmin_2 && (getJobBucket(job) === 'completed' || job.stage === 'complete')),
+    [isAdmin_2]
+  );
+
+  const triggerSecurityLockAlert = useCallback((job: JobRecord) => {
+    playBeep('alarm');
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([240, 80, 240, 80, 360]);
+      } catch {
+        // Ignore vibrate restrictions
+      }
+    }
+    setSecurityLockAlert((prev) => ({
+      seq: (prev?.seq || 0) + 1,
+      jobNumber: job.jobNumber || job.id,
+      equipmentName: job.equipmentName || 'อุปกรณ์ส่งซ่อม',
+      completedAt: job.completedDate || job.partnerActivity?.completedAt || '',
+      completedBy: job.returnerName || job.partnerActivity?.completedBy || '',
+    }));
+  }, []);
 
   const allJobs = useMemo(() => {
     const merged: JobRecord[] = [];
@@ -183,11 +240,13 @@ export default function JobSearch() {
 
   // Pre-fill operator name & note whenever a job modal opens
   const openJobDetail = useCallback((job: JobRecord, focusField?: 'operator' | 'returner') => {
+    const lockedCompleted = isJobCompletedLocked(job);
     setSelectedJob(job);
     setActionBanner(null);
     setOperatorError(false);
     setReturnerError(false);
     setNoteError(false);
+    setSecurityLockAlert(null);
 
     const isCompanyPlaceholder = (val?: string) => {
       const clean = (val || '').trim();
@@ -206,9 +265,16 @@ export default function JobSearch() {
 
     const existingReturner = (job.partnerActivity?.completedBy || job.returnerName || '').trim();
     setReturnerInput(
-      job.stage === 'complete' && !isCompanyPlaceholder(existingReturner) ? existingReturner : ''
+      (getJobBucket(job) === 'completed' || job.stage === 'complete') && !isCompanyPlaceholder(existingReturner)
+        ? existingReturner
+        : ''
     );
     setNoteInput(job.solution || job.partnerActivity?.lastNote || job.statusDetail || '');
+
+    if (lockedCompleted) {
+      triggerSecurityLockAlert(job);
+      return;
+    }
 
     if (focusField === 'operator') {
       setTimeout(() => {
@@ -221,7 +287,7 @@ export default function JobSearch() {
         returnerInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 60);
     }
-  }, [partnerCompany, currentUser]);
+  }, [partnerCompany, currentUser, isJobCompletedLocked, triggerSecurityLockAlert]);
 
   useEffect(() => {
     if (!showApiModal && !selectedJob) {
@@ -359,6 +425,15 @@ export default function JobSearch() {
   ) => {
     if (!currentUser || job.source !== 'firebase') return;
 
+    if (isJobCompletedLocked(job)) {
+      triggerSecurityLockAlert(job);
+      setActionBanner({
+        ok: false,
+        msg: 'ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล (สิทธิ์ Admin เท่านั้น)',
+      });
+      return;
+    }
+
     const finalOperator = (customOperator ?? operatorInput).trim();
     const finalReturner = (customReturner ?? returnerInput).trim();
     const finalNote = (customNote ?? noteInput).trim();
@@ -429,10 +504,23 @@ export default function JobSearch() {
       const actionLabelMap: Record<JobActionType, string> = {
         accept: 'รับเคสซ่อมเรียบร้อยแล้ว (กำลังซิงค์กลับ Local)',
         waiting_parts: 'อัปเดตสถานะเป็น "รออะไหล่" แล้ว',
-        complete: 'บันทึกซ่อมเสร็จ / ส่งเครื่องจบงานเรียบร้อยแล้ว',
+        complete: 'บันทึกซ่อมเสร็จ / ส่งเครื่องจบงานเรียบร้อยแล้ว (ข้อมูลถูกจัดเก็บและล็อกสิทธิ์ Admin เท่านั้น)',
         unrepairable: 'บันทึกสถานะ "ไม่สามารถซ่อมได้" เรียบร้อยแล้ว',
         reopen: 'เปิดเคสกลับมาซ่อมอีกครั้งแล้ว',
       };
+      if (action === 'complete' || action === 'unrepairable') {
+        setSelectedJob((prev) =>
+          prev && prev.id === job.id
+            ? {
+                ...prev,
+                stage: action === 'complete' ? 'complete' : 'unrepairable',
+                status: action === 'complete' ? 'ซ่อมเสร็จสมบูรณ์' : 'ไม่สามารถซ่อมได้',
+                returnerName: finalReturner || prev.returnerName,
+                solution: finalNote || prev.solution,
+              }
+            : prev
+        );
+      }
       setActionBanner({ ok: true, msg: actionLabelMap[action] });
     } catch (err: any) {
       playBeep('error');
@@ -441,6 +529,8 @@ export default function JobSearch() {
       setUpdatingStage(false);
     }
   };
+
+  const isSelectedJobLocked = isJobCompletedLocked(selectedJob);
 
   return (
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-6 sm:pb-8 font-['Prompt'] relative">
@@ -875,13 +965,25 @@ export default function JobSearch() {
                           type="button"
                           onClick={() => openJobDetail(job)}
                           className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer border-0 shadow-xs transition-all ${
-                            bucket === 'completed'
+                            isJobCompletedLocked(job)
+                              ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-300/90 dark:border-rose-500/40'
+                              : bucket === 'completed'
                               ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-500/30'
                               : 'bg-gradient-to-r from-[#0b2545] to-[#0b3d2e] text-white'
                           }`}
                         >
-                          <Eye size={14} className={bucket === 'completed' ? '' : 'text-amber-300'} />
-                          <span>{bucket === 'completed' ? 'ดู/แก้ไขรายละเอียด' : 'แจ้งรายละเอียด / จบงาน'}</span>
+                          {isJobCompletedLocked(job) ? (
+                            <Lock size={14} className="text-rose-600 dark:text-rose-400" />
+                          ) : (
+                            <Eye size={14} className={bucket === 'completed' ? '' : 'text-amber-300'} />
+                          )}
+                          <span>
+                            {isJobCompletedLocked(job)
+                              ? 'ดูข้อมูล (ล็อกแล้ว)'
+                              : bucket === 'completed'
+                              ? 'ดู/แก้ไขรายละเอียด'
+                              : 'แจ้งรายละเอียด / จบงาน'}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -999,13 +1101,25 @@ export default function JobSearch() {
                             type="button"
                             onClick={() => openJobDetail(job)}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer border-0 shadow-xs transition-all ${
-                              bucket === 'completed'
+                              isJobCompletedLocked(job)
+                                ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-300/90 dark:border-rose-500/40 hover:bg-rose-100'
+                                : bucket === 'completed'
                                 ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-500/30 hover:bg-blue-100'
                                 : 'bg-gradient-to-r from-[#0b2545] to-[#0b3d2e] text-white hover:brightness-110'
                             }`}
                           >
-                            <Eye size={14} className={bucket === 'completed' ? '' : 'text-amber-300'} />
-                            <span>{bucket === 'completed' ? 'ดู/แก้ไขรายละเอียด' : 'แจ้งรายละเอียด / จบงาน'}</span>
+                            {isJobCompletedLocked(job) ? (
+                              <Lock size={14} className="text-rose-600 dark:text-rose-400" />
+                            ) : (
+                              <Eye size={14} className={bucket === 'completed' ? '' : 'text-amber-300'} />
+                            )}
+                            <span>
+                              {isJobCompletedLocked(job)
+                                ? 'ดูข้อมูล (ล็อกแล้ว)'
+                                : bucket === 'completed'
+                                ? 'ดู/แก้ไขรายละเอียด'
+                                : 'แจ้งรายละเอียด / จบงาน'}
+                            </span>
                           </button>
                         </div>
                       </td>
@@ -1213,20 +1327,45 @@ export default function JobSearch() {
                   {/* Right Column: Full-View Luxury Partner / Admin Action Form */}
                   {currentUser && selectedJob.source === 'firebase' && (
                     <div className="lg:col-span-7 flex">
-                      <div className="w-full rounded-2xl p-[1.5px] bg-gradient-to-br from-amber-300/85 via-sky-400/60 to-emerald-400/85 shadow-[0_14px_34px_-12px_rgba(11,37,69,0.28)] flex">
-                        <div className="w-full rounded-[15px] bg-gradient-to-b from-white/95 via-sky-50/90 to-emerald-50/80 dark:from-slate-900/95 dark:via-slate-900/90 dark:to-emerald-950/35 backdrop-blur-sm p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-3.5">
+                      <div
+                        className={`w-full rounded-2xl p-[1.5px] bg-gradient-to-br flex ${
+                          isSelectedJobLocked
+                            ? 'from-rose-600 via-red-600 to-rose-700 shadow-[0_14px_34px_-12px_rgba(220,38,38,0.45)]'
+                            : 'from-amber-300/85 via-sky-400/60 to-emerald-400/85 shadow-[0_14px_34px_-12px_rgba(11,37,69,0.28)]'
+                        }`}
+                      >
+                        <div
+                          className={`w-full rounded-[15px] backdrop-blur-sm p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-3.5 ${
+                            isSelectedJobLocked
+                              ? 'bg-gradient-to-b from-rose-50/95 via-white/95 to-red-50/90 dark:from-rose-950/50 dark:via-slate-900/95 dark:to-red-950/40'
+                              : 'bg-gradient-to-b from-white/95 via-sky-50/90 to-emerald-50/80 dark:from-slate-900/95 dark:via-slate-900/90 dark:to-emerald-950/35'
+                          }`}
+                        >
                           <div className="space-y-3 sm:space-y-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-sky-200/70 dark:border-slate-700/80">
                               <div className="text-sm sm:text-base font-black text-[#0b2545] dark:text-sky-200 flex items-center gap-2">
-                                <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#0b2545] to-[#0b3d2e] text-amber-300 flex items-center justify-center shadow-xs shrink-0">
-                                  <Wrench size={14} />
+                                <span
+                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shadow-xs shrink-0 ${
+                                    isSelectedJobLocked
+                                      ? 'bg-gradient-to-br from-red-700 to-rose-900 text-amber-300'
+                                      : 'bg-gradient-to-br from-[#0b2545] to-[#0b3d2e] text-amber-300'
+                                  }`}
+                                >
+                                  {isSelectedJobLocked ? <Lock size={14} /> : <Wrench size={14} />}
                                 </span>
                                 <span>บันทึกการรับเคส &amp; แจ้งรายละเอียดจบงาน</span>
                               </div>
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100/85 dark:bg-emerald-500/20 border border-emerald-300/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                ซิงค์กลับระบบ Local ร.พ.ทันที
-                              </span>
+                              {isSelectedJobLocked ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white border border-red-300 text-[10px] font-black shadow-xs animate-pulse">
+                                  <Lock size={11} className="shrink-0" />
+                                  ล็อกข้อมูลถาวร • สิทธิ์ Admin เท่านั้น
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100/85 dark:bg-emerald-500/20 border border-emerald-300/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                  ซิงค์กลับระบบ Local ร.พ.ทันที
+                                </span>
+                              )}
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1242,7 +1381,22 @@ export default function JobSearch() {
                                   ref={operatorInputRef}
                                   type="text"
                                   value={operatorInput}
+                                  readOnly={isSelectedJobLocked}
+                                  aria-readonly={isSelectedJobLocked}
+                                  onClick={() => {
+                                    if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
+                                  }}
+                                  onFocus={(e) => {
+                                    if (isSelectedJobLocked) {
+                                      e.currentTarget.blur();
+                                      triggerSecurityLockAlert(selectedJob);
+                                    }
+                                  }}
                                   onChange={(e) => {
+                                    if (isSelectedJobLocked) {
+                                      triggerSecurityLockAlert(selectedJob);
+                                      return;
+                                    }
                                     setOperatorInput(e.target.value);
                                     if (operatorError && e.target.value.trim()) {
                                       setOperatorError(false);
@@ -1250,7 +1404,9 @@ export default function JobSearch() {
                                   }}
                                   placeholder="ระบุชื่อช่างผู้รับซ่อม..."
                                   className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-[16px] sm:text-sm font-bold outline-none transition-all shadow-2xs ${
-                                    operatorError
+                                    isSelectedJobLocked
+                                      ? 'border-rose-300/80 dark:border-rose-700/60 bg-rose-50/70 dark:bg-rose-950/30 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                                      : operatorError
                                       ? 'border-rose-500 bg-rose-50/75 dark:bg-rose-950/35 ring-2 ring-rose-500/25 text-slate-900 dark:text-white'
                                       : 'border-amber-300/85 dark:border-amber-600/60 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20'
                                   }`}
@@ -1268,7 +1424,22 @@ export default function JobSearch() {
                                   ref={returnerInputRef}
                                   type="text"
                                   value={returnerInput}
+                                  readOnly={isSelectedJobLocked}
+                                  aria-readonly={isSelectedJobLocked}
+                                  onClick={() => {
+                                    if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
+                                  }}
+                                  onFocus={(e) => {
+                                    if (isSelectedJobLocked) {
+                                      e.currentTarget.blur();
+                                      triggerSecurityLockAlert(selectedJob);
+                                    }
+                                  }}
                                   onChange={(e) => {
+                                    if (isSelectedJobLocked) {
+                                      triggerSecurityLockAlert(selectedJob);
+                                      return;
+                                    }
                                     setReturnerInput(e.target.value);
                                     if (returnerError && e.target.value.trim()) {
                                       setReturnerError(false);
@@ -1276,7 +1447,9 @@ export default function JobSearch() {
                                   }}
                                   placeholder="ระบุชื่อ-นามสกุล ผู้ส่งคืนจบงาน..."
                                   className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-[16px] sm:text-sm font-bold outline-none transition-all shadow-2xs ${
-                                    returnerError
+                                    isSelectedJobLocked
+                                      ? 'border-rose-300/80 dark:border-rose-700/60 bg-rose-50/70 dark:bg-rose-950/30 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                                      : returnerError
                                       ? 'border-rose-500 bg-rose-50/75 dark:bg-rose-950/35 ring-2 ring-rose-500/25 text-slate-900 dark:text-white'
                                       : 'border-emerald-400/85 dark:border-emerald-600/60 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
                                   }`}
@@ -1296,7 +1469,22 @@ export default function JobSearch() {
                                 ref={noteInputRef}
                                 rows={3}
                                 value={noteInput}
+                                readOnly={isSelectedJobLocked}
+                                aria-readonly={isSelectedJobLocked}
+                                onClick={() => {
+                                  if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
+                                }}
+                                onFocus={(e) => {
+                                  if (isSelectedJobLocked) {
+                                    e.currentTarget.blur();
+                                    triggerSecurityLockAlert(selectedJob);
+                                  }
+                                }}
                                 onChange={(e) => {
+                                  if (isSelectedJobLocked) {
+                                    triggerSecurityLockAlert(selectedJob);
+                                    return;
+                                  }
                                   setNoteInput(e.target.value);
                                   if (noteError && e.target.value.trim()) {
                                     setNoteError(false);
@@ -1304,7 +1492,9 @@ export default function JobSearch() {
                                 }}
                                 placeholder="ระบุอาการเสียที่ตรวจพบ รายละเอียดการซ่อม อะไหล่ที่เปลี่ยน ผลทดสอบ หรือหมายเหตุจบงาน..."
                                 className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-[16px] sm:text-sm font-bold outline-none transition-all resize-y shadow-2xs ${
-                                  noteError
+                                  isSelectedJobLocked
+                                    ? 'border-rose-300/80 dark:border-rose-700/60 bg-rose-50/70 dark:bg-rose-950/30 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                                    : noteError
                                     ? 'border-rose-500 bg-rose-50/75 dark:bg-rose-950/35 ring-2 ring-rose-500/25 text-slate-900 dark:text-white'
                                     : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
                                 }`}
@@ -1324,26 +1514,50 @@ export default function JobSearch() {
                               </div>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-                              <button
-                                type="button"
-                                disabled={updatingStage}
-                                onClick={() => handleJobAction(selectedJob, 'accept')}
-                                className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl text-sm font-black bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 hover:brightness-105 text-slate-950 border border-amber-200 shadow-[0_10px_24px_-6px_rgba(245,158,11,0.55)] active:scale-[0.98] transition-all disabled:opacity-45 cursor-pointer"
-                              >
-                                <Wrench size={17} />
-                                <span>รับเคสซ่อม</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={updatingStage}
-                                onClick={() => handleJobAction(selectedJob, 'complete')}
-                                className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl text-sm font-black bg-gradient-to-r from-[#0b3d2e] via-emerald-600 to-teal-600 hover:brightness-105 text-white border border-emerald-300/70 shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)] active:scale-[0.98] transition-all disabled:opacity-45 cursor-pointer"
-                              >
-                                <CheckCircle2 size={17} className="text-amber-300" />
-                                <span>ซ่อมเสร็จ / ส่งเครื่องจบงาน</span>
-                              </button>
-                            </div>
+                            {isSelectedJobLocked ? (
+                              <div className="space-y-2.5">
+                                <div className="px-3.5 py-3 rounded-xl bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white border border-red-400/75 shadow-md flex items-start gap-2.5">
+                                  <ShieldAlert size={18} className="shrink-0 text-amber-300 mt-0.5 animate-pulse" />
+                                  <div className="text-xs leading-relaxed">
+                                    <div className="font-black text-amber-200 tracking-wide">
+                                      ระบบล็อกการแก้ไขข้อมูลหลังจบงานแล้ว (สิทธิ์ Admin เท่านั้น)
+                                    </div>
+                                    <div className="font-semibold text-white/95">
+                                      ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => triggerSecurityLockAlert(selectedJob)}
+                                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 hover:brightness-110 text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] active:scale-[0.98] transition-all cursor-not-allowed"
+                                >
+                                  <Lock size={17} className="text-amber-300 shrink-0" />
+                                  <span>ห้ามแก้ไขข้อมูล • เฉพาะสิทธิ์ Admin เท่านั้น</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                                <button
+                                  type="button"
+                                  disabled={updatingStage}
+                                  onClick={() => handleJobAction(selectedJob, 'accept')}
+                                  className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl text-sm font-black bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 hover:brightness-105 text-slate-950 border border-amber-200 shadow-[0_10px_24px_-6px_rgba(245,158,11,0.55)] active:scale-[0.98] transition-all disabled:opacity-45 cursor-pointer"
+                                >
+                                  <Wrench size={17} />
+                                  <span>รับเคสซ่อม</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={updatingStage}
+                                  onClick={() => handleJobAction(selectedJob, 'complete')}
+                                  className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl text-sm font-black bg-gradient-to-r from-[#0b3d2e] via-emerald-600 to-teal-600 hover:brightness-105 text-white border border-emerald-300/70 shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)] active:scale-[0.98] transition-all disabled:opacity-45 cursor-pointer"
+                                >
+                                  <CheckCircle2 size={17} className="text-amber-300" />
+                                  <span>ซ่อมเสร็จ / ส่งเครื่องจบงาน</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1374,6 +1588,129 @@ export default function JobSearch() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Terrifying Hospital Security Lockout Alert Modal (Non-Admin Editing Completed Job) */}
+      {securityLockAlert && typeof document !== 'undefined' && createPortal(
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[2500] flex items-center justify-center p-3 sm:p-5 bg-black/90 backdrop-blur-md"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+          onClick={() => setSecurityLockAlert(null)}
+        >
+          <style>{`
+            @keyframes nkpSecurityShake {
+              0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+              12% { transform: translate3d(-10px, 0, 0) rotate(-1.2deg) scale(1.02); }
+              24% { transform: translate3d(10px, 0, 0) rotate(1.2deg) scale(1.02); }
+              36% { transform: translate3d(-8px, 0, 0) rotate(-0.8deg) scale(1.01); }
+              48% { transform: translate3d(8px, 0, 0) rotate(0.8deg) scale(1.01); }
+              64% { transform: translate3d(-5px, 0, 0) rotate(-0.4deg); }
+              80% { transform: translate3d(4px, 0, 0) rotate(0.4deg); }
+            }
+            @keyframes nkpSirenGlow {
+              0%, 100% { box-shadow: 0 0 36px rgba(220, 38, 38, 0.72), 0 0 80px rgba(153, 27, 27, 0.55); }
+              50% { box-shadow: 0 0 60px rgba(239, 68, 68, 0.98), 0 0 120px rgba(220, 38, 38, 0.78); }
+            }
+          `}</style>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.34),transparent_68%)] animate-pulse"
+          />
+
+          <div
+            key={securityLockAlert.seq}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              animation: 'nkpSecurityShake 0.55s cubic-bezier(.36,.07,.19,.97) both, nkpSirenGlow 1.1s ease-in-out infinite',
+            }}
+            className="relative w-full max-w-lg rounded-3xl overflow-hidden bg-gradient-to-b from-[#1a0407] via-[#120306] to-black border-2 border-red-500 text-white max-h-[92dvh] flex flex-col"
+          >
+            {/* Top Hazard Stripe */}
+            <div
+              className="h-3.5 w-full shrink-0 border-b border-red-400/70"
+              style={{
+                background: 'repeating-linear-gradient(-45deg, #dc2626 0 12px, #09090b 12px 24px)',
+              }}
+            />
+
+            <div className="overflow-y-auto px-4 py-5 sm:p-6 space-y-4 text-center">
+              {/* Emergency Classification Pill */}
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-600/25 border border-red-400/80 text-red-200 text-[10px] sm:text-xs font-black tracking-[0.16em] uppercase shadow-xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
+                <span>SECURITY LOCKDOWN • ACCESS DENIED</span>
+              </div>
+
+              {/* Flashing Red Beacon Emblem */}
+              <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
+                <span className="absolute inset-0 rounded-full bg-red-600/40 animate-ping" />
+                <span className="absolute inset-2 rounded-full bg-red-500/35 animate-pulse" />
+                <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-red-600 via-rose-700 to-red-950 border-2 border-red-300 shadow-[0_0_30px_rgba(239,68,68,0.85)] flex items-center justify-center">
+                  <ShieldAlert size={42} className="text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" />
+                  <span className="absolute -bottom-2 -right-2 w-8 h-8 rounded-xl bg-amber-400 text-slate-950 border-2 border-red-950 flex items-center justify-center shadow-lg">
+                    <Lock size={16} strokeWidth={2.75} />
+                  </span>
+                </div>
+              </div>
+
+              {/* Shocking Headline */}
+              <div className="space-y-1">
+                <div className="inline-flex items-center justify-center gap-1.5 text-amber-300 text-xs sm:text-sm font-black tracking-wide">
+                  <AlertTriangle size={16} className="animate-bounce shrink-0" />
+                  <span>สิทธิ์ผู้ดูแลระบบ (ADMIN ONLY)</span>
+                  <AlertTriangle size={16} className="animate-bounce shrink-0" />
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug drop-shadow-[0_2px_10px_rgba(239,68,68,0.65)]">
+                  ห้ามแก้ไขข้อมูล!
+                </h3>
+              </div>
+
+              {/* Exact Required Warning Message Box */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-b from-red-950/95 to-rose-950/90 border-2 border-red-500 shadow-[inset_0_0_24px_rgba(220,38,38,0.35)]">
+                <p className="text-base sm:text-lg font-black text-amber-200 leading-relaxed tracking-wide">
+                  ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
+                </p>
+              </div>
+
+              {/* Record Details & Contact Hotline */}
+              <div className="rounded-2xl bg-white/5 border border-red-500/35 px-3.5 py-3 text-xs space-y-1.5 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-red-200/95 font-bold">
+                  <span>เลขที่ Jop: <strong className="text-white font-mono">#{securityLockAlert.jobNumber}</strong></span>
+                  <span className="px-2 py-0.5 rounded-full bg-red-600/35 border border-red-400/50 text-[10px] font-black text-red-100">
+                    สถานะ: จบงาน &amp; ล็อกถาวร
+                  </span>
+                </div>
+                <div className="text-slate-300 font-semibold truncate">
+                  อุปกรณ์: <span className="text-white font-bold">{securityLockAlert.equipmentName}</span>
+                </div>
+                <div className="pt-1.5 mt-1.5 border-t border-red-500/25 text-amber-300 font-extrabold text-center text-[11px] sm:text-xs">
+                  ติดต่อผู้ดูแลระบบฐานข้อมูล โรงพยาบาลนครพิงค์ : โทร 2299 ต่อ 1117
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSecurityLockAlert(null)}
+                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:brightness-110 active:scale-[0.98] text-white text-sm sm:text-base font-black border border-red-300/70 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.75)] cursor-pointer transition-all"
+              >
+                รับทราบและปิดหน้าต่างแจ้งเตือน
+              </button>
+            </div>
+
+            {/* Bottom Hazard Stripe */}
+            <div
+              className="h-3.5 w-full shrink-0 border-t border-red-400/70"
+              style={{
+                background: 'repeating-linear-gradient(-45deg, #dc2626 0 12px, #09090b 12px 24px)',
+              }}
+            />
           </div>
         </div>,
         document.body
