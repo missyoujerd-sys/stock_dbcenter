@@ -88,8 +88,8 @@ export default function PartnerCompanyModal({
                     {/* Top Gloss Shine */}
                     <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-black/20 pointer-events-none" />
 
-                    {/* White Rounded Logo Tile */}
-                    <div className="relative z-10 w-16 h-16 rounded-2xl bg-white shadow-lg flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+                    {/* Full-Bleed Rounded Logo Tile */}
+                    <div className="relative z-10 w-16 h-16 rounded-2xl overflow-hidden shadow-lg border-2 border-white/90 flex items-center justify-center p-0 group-hover:scale-105 transition-transform">
                       <CompanyEmblem company={company} />
                     </div>
 
