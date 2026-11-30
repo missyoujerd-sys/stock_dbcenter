@@ -187,10 +187,10 @@ export default function Layout({ children }) {
       <div className="absolute right-0 top-0 w-[1px] h-full bg-gradient-to-b from-transparent via-white/10 to-transparent opacity-[0.25]"></div>
 
       <div className={`flex flex-col h-full relative z-10 transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${isSidebarCollapsed ? 'py-6 px-2' : 'py-6 px-4'}`}>
-        {/* Toggle Sidebar Button - inside top-right */}
+        {/* Toggle Sidebar Button - desktop only */}
         <button
           onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          className="absolute top-4 right-3 z-[60] flex items-center justify-center w-8 h-8 rounded-lg shadow-md hover:scale-110 transition-all duration-300 cursor-pointer border border-rose-200 hover:border-rose-300 hover:shadow-rose-200/60"
+          className="hidden lg:flex absolute top-4 right-3 z-[60] items-center justify-center w-8 h-8 rounded-lg shadow-md hover:scale-110 transition-all duration-300 cursor-pointer border border-rose-200 hover:border-rose-300 hover:shadow-rose-200/60"
           style={{ background: 'linear-gradient(135deg, #fff0f3 60%, #ffe4ea 100%)' }}
           title={isSidebarCollapsed ? 'เปิด Sidebar' : 'ซ่อน Sidebar'}
         >
@@ -558,22 +558,24 @@ export default function Layout({ children }) {
   );
 
   return (
-    <div className="h-screen bg-[#fcfcfd] dark:bg-[#060a12] flex overflow-hidden font-['Prompt'] transition-colors duration-500">
+    <div className="h-screen h-[100dvh] bg-[#fcfcfd] dark:bg-[#060a12] flex overflow-hidden font-['Prompt'] transition-colors duration-500">
       <aside className={`hidden lg:block h-full shrink-0 ${isSidebarCollapsed ? 'w-[80px]' : 'w-[320px]'} transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] relative z-50`}>
         {SidebarContent()}
       </aside>
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
-          <div className={`relative ${isSidebarCollapsed ? 'w-[80px]' : 'w-[320px] max-w-[85vw]'} h-full shadow-[20px_0_50px_rgba(0,0,0,0.5)] dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)] animate-in slide-in-from-left duration-300 transition-all ease-[cubic-bezier(0.2,0.8,0.2,1)]`}>
+        <div className="fixed inset-0 z-[1500] flex lg:hidden">
+          <div className="fixed inset-0 bg-slate-900/65 dark:bg-black/75 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
+          <div className="relative w-[290px] max-w-[84vw] h-full shadow-[20px_0_50px_rgba(0,0,0,0.5)] dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)] animate-in slide-in-from-left duration-300 transition-all ease-[cubic-bezier(0.2,0.8,0.2,1)]">
             {SidebarContent()}
             <button 
+              type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className={`absolute top-4 ${isSidebarCollapsed ? 'right-[-45px]' : 'right-[-50px]'} p-2 bg-slate-900 dark:bg-slate-800 rounded-full text-white transition-all`}
+              className="absolute top-3.5 right-3 z-[70] p-2 bg-slate-900/90 dark:bg-slate-800 rounded-xl text-white border border-white/15 shadow-md cursor-pointer"
+              aria-label="ปิดเมนู"
             >
-              <X size={24} />
+              <X size={18} />
             </button>
           </div>
         </div>
@@ -677,9 +679,9 @@ export default function Layout({ children }) {
           </div>
         )}
         {/* Mobile Header */}
-        <header className="lg:hidden h-16 bg-slate-200/90 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 flex items-center justify-between px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]">
-          <div className="flex flex-col">
-            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className="h-7 object-contain drop-shadow-sm mb-0.5" />
+        <header className="lg:hidden h-14 sm:h-16 bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 px-3 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]">
+          <div className="flex flex-col min-w-0 flex-1">
+            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className="h-6 sm:h-7 object-contain object-left drop-shadow-sm mb-0.5 self-start" />
             {isAdmin_2 ? (
               <>
                 <div className="flex items-center gap-2">
@@ -702,12 +704,12 @@ export default function Layout({ children }) {
                 </div>
               </>
             ) : (
-              <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400 font-['Prompt'] tracking-wide leading-none whitespace-nowrap">
-                ระบบค้นหา Jop ของบริษัทคู่ค้า
+              <span className="text-[10.5px] sm:text-[11px] font-bold text-blue-800 dark:text-blue-400 font-['Prompt'] tracking-wide leading-tight truncate">
+                {partnerCompany ? `ค้นหา Jop • ${partnerCompany.name}` : 'ระบบค้นหา Jop ของบริษัทคู่ค้า'}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {currentUser && isAdmin_2 && (
                <div className="flex flex-col items-end mr-1">
                  <div className="flex items-center gap-1.5 mb-0.5">
@@ -720,16 +722,17 @@ export default function Layout({ children }) {
             <ThemeToggle />
             <button 
               onClick={() => setIsMobileMenuOpen(true)}
-              className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              aria-label="เปิดเมนู"
             >
-              <Menu size={24} />
+              <Menu size={22} />
             </button>
           </div>
         </header>
 
-        <main className={`flex-grow p-3 sm:p-5 lg:p-10 w-full max-w-[1720px] mx-auto transition-all duration-500 ${!isAdmin_2 ? 'flex items-center justify-center' : ''}`}>
+        <main className={`flex-grow p-2.5 sm:p-5 lg:p-10 w-full max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'flex items-start lg:items-center justify-center' : ''}`}>
 
-          <div className={`w-full transition-all duration-[1000ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] scale-100 opacity-100`}>
+          <div className="w-full">
             {children}
           </div>
         </main>

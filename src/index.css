@@ -73,12 +73,14 @@ body {
 .login-page {
   background: radial-gradient(circle at top left, #f8fafc 0%, #e2e8f0 100%);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-primary);
-  padding: 1rem;
-  overflow: hidden;
+  padding: max(0.85rem, env(safe-area-inset-top)) 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
   position: relative;
 }
 
@@ -139,7 +141,7 @@ body {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-radius: 32px;
+  border-radius: 28px;
   padding: 3.5rem 3rem;
   width: 100%;
   max-width: 440px;
@@ -149,7 +151,13 @@ body {
   text-align: center;
   position: relative;
   z-index: 1;
-  position: relative; /* required for absolute ribbons inside */
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    border-radius: 24px !important;
+    padding: 1.25rem 1rem !important;
+  }
 }
 
 /* === Mourning Ribbons === */
