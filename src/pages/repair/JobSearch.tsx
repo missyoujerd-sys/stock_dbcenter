@@ -980,7 +980,7 @@ export default function JobSearch() {
                           )}
                           <span>
                             {isJobCompletedLocked(job)
-                              ? 'ดูข้อมูล (ล็อกแล้ว)'
+                              ? 'ดูข้อมูลรายละเอียด (ล็อกจบงานแล้ว)'
                               : bucket === 'completed'
                               ? 'ดู/แก้ไขรายละเอียด'
                               : 'แจ้งรายละเอียด / จบงาน'}
@@ -1116,7 +1116,7 @@ export default function JobSearch() {
                             )}
                             <span>
                               {isJobCompletedLocked(job)
-                                ? 'ดูข้อมูล (ล็อกแล้ว)'
+                                ? 'ดูข้อมูลรายละเอียด (ล็อกจบงานแล้ว)'
                                 : bucket === 'completed'
                                 ? 'ดู/แก้ไขรายละเอียด'
                                 : 'แจ้งรายละเอียด / จบงาน'}
@@ -1359,7 +1359,7 @@ export default function JobSearch() {
                               {isSelectedJobLocked ? (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white border border-red-300 text-[10px] font-black shadow-xs animate-pulse">
                                   <Lock size={11} className="shrink-0" />
-                                  ล็อกข้อมูลถาวร • สิทธิ์ Admin เท่านั้น
+                                  ล็อกข้อมูลถาวร 
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100/85 dark:bg-emerald-500/20 border border-emerald-300/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
@@ -1534,7 +1534,7 @@ export default function JobSearch() {
                                   className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 hover:brightness-110 text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] active:scale-[0.98] transition-all cursor-not-allowed"
                                 >
                                   <Lock size={17} className="text-amber-300 shrink-0" />
-                                  <span>ห้ามแก้ไขข้อมูล • เฉพาะสิทธิ์ Admin เท่านั้น</span>
+                                  <span>ห้ามแก้ไขข้อมูล ติดต่อผู้ดูแล</span>
                                 </button>
                               </div>
                             ) : (
@@ -1599,7 +1599,7 @@ export default function JobSearch() {
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[2500] flex items-center justify-center p-3 sm:p-5 bg-black/90 backdrop-blur-md"
+          className="fixed inset-0 z-[2500] flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm"
           style={{
             paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
             paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
@@ -1623,7 +1623,7 @@ export default function JobSearch() {
           `}</style>
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.34),transparent_68%)] animate-pulse"
+            className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.28),transparent_68%)] animate-pulse"
           />
 
           <div
@@ -1632,67 +1632,69 @@ export default function JobSearch() {
             style={{
               animation: 'nkpSecurityShake 0.55s cubic-bezier(.36,.07,.19,.97) both, nkpSirenGlow 1.1s ease-in-out infinite',
             }}
-            className="relative w-full max-w-lg rounded-3xl overflow-hidden bg-gradient-to-b from-[#1a0407] via-[#120306] to-black border-2 border-red-500 text-white max-h-[92dvh] flex flex-col"
+            className="relative w-full max-w-md rounded-3xl overflow-hidden bg-gradient-to-b from-[#1a0407] via-[#120306] to-black border-2 border-red-500 text-white max-h-[92dvh] flex flex-col"
           >
             {/* Top Hazard Stripe */}
             <div
-              className="h-3.5 w-full shrink-0 border-b border-red-400/70"
+              className="h-3 w-full shrink-0 border-b border-red-400/70"
               style={{
                 background: 'repeating-linear-gradient(-45deg, #dc2626 0 12px, #09090b 12px 24px)',
               }}
             />
 
-            <div className="overflow-y-auto px-4 py-5 sm:p-6 space-y-4 text-center">
-              {/* Emergency Classification Pill */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-600/25 border border-red-400/80 text-red-200 text-[10px] sm:text-xs font-black tracking-[0.16em] uppercase shadow-xs">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
-                <span>SECURITY LOCKDOWN • ACCESS DENIED</span>
-              </div>
+            {/* Subtle Centered Hospital Logo Watermark */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.07] select-none">
+              <img
+                src="/โลโก้ ร.พ.png"
+                alt=""
+                className="w-60 object-contain"
+              />
+            </div>
 
-              {/* Flashing Red Beacon Emblem */}
+            <div className="relative z-10 overflow-y-auto px-4 py-5 sm:p-6 space-y-4 text-center">
+              {/* Official Hospital Logo + Flashing Red Security Beacon */}
               <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
-                <span className="absolute inset-0 rounded-full bg-red-600/40 animate-ping" />
-                <span className="absolute inset-2 rounded-full bg-red-500/35 animate-pulse" />
-                <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-red-600 via-rose-700 to-red-950 border-2 border-red-300 shadow-[0_0_30px_rgba(239,68,68,0.85)] flex items-center justify-center">
-                  <ShieldAlert size={42} className="text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" />
-                  <span className="absolute -bottom-2 -right-2 w-8 h-8 rounded-xl bg-amber-400 text-slate-950 border-2 border-red-950 flex items-center justify-center shadow-lg">
-                    <Lock size={16} strokeWidth={2.75} />
+                <span className="absolute inset-0 rounded-full bg-red-600/45 animate-ping" />
+                <span className="absolute inset-1.5 rounded-full bg-red-500/35 animate-pulse" />
+                <div className="relative w-20 h-20 rounded-2xl bg-white p-1.5 border-2 border-red-400 shadow-[0_0_30px_rgba(239,68,68,0.85)] flex items-center justify-center">
+                  <img
+                    src="/โลโก้ ร.พ.png"
+                    alt="ตราโรงพยาบาลนครพิงค์"
+                    className="w-full h-full object-contain"
+                  />
+                  <span className="absolute -bottom-2 -right-2 w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-rose-700 text-amber-300 border-2 border-white flex items-center justify-center shadow-lg">
+                    <Lock size={15} strokeWidth={2.75} />
                   </span>
                 </div>
               </div>
 
               {/* Shocking Headline */}
-              <div className="space-y-1">
-                <div className="inline-flex items-center justify-center gap-1.5 text-amber-300 text-xs sm:text-sm font-black tracking-wide">
-                  <AlertTriangle size={16} className="animate-bounce shrink-0" />
-                  <span>สิทธิ์ผู้ดูแลระบบ (ADMIN ONLY)</span>
-                  <AlertTriangle size={16} className="animate-bounce shrink-0" />
-                </div>
-                <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug drop-shadow-[0_2px_10px_rgba(239,68,68,0.65)]">
-                  ห้ามแก้ไขข้อมูล!
-                </h3>
+              <div className="inline-flex items-center justify-center gap-2 text-xl sm:text-2xl font-black text-white tracking-tight leading-snug drop-shadow-[0_2px_10px_rgba(239,68,68,0.75)]">
+                <AlertTriangle size={22} className="text-amber-400 animate-bounce shrink-0" />
+                <span>ห้ามแก้ไขข้อมูล!</span>
+                <AlertTriangle size={22} className="text-amber-400 animate-bounce shrink-0" />
               </div>
 
               {/* Exact Required Warning Message Box */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-b from-red-950/95 to-rose-950/90 border-2 border-red-500 shadow-[inset_0_0_24px_rgba(220,38,38,0.35)]">
-                <p className="text-base sm:text-lg font-black text-amber-200 leading-relaxed tracking-wide">
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-b from-red-950/95 to-rose-950/90 border-2 border-red-500 shadow-[inset_0_0_24px_rgba(220,38,38,0.35)]">
+                <p className="text-sm sm:text-base font-black text-amber-200 leading-relaxed tracking-wide">
                   ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
                 </p>
               </div>
 
-              {/* Record Details & Contact Hotline */}
-              <div className="rounded-2xl bg-white/5 border border-red-500/35 px-3.5 py-3 text-xs space-y-1.5 text-left">
+              {/* Compact Record Info & Contact Line Matching Reference Screenshot */}
+              <div className="rounded-2xl bg-white/5 border border-red-500/40 px-3.5 py-3 text-xs space-y-1.5 text-left">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-red-200/95 font-bold">
                   <span>เลขที่ Jop: <strong className="text-white font-mono">#{securityLockAlert.jobNumber}</strong></span>
-                  <span className="px-2 py-0.5 rounded-full bg-red-600/35 border border-red-400/50 text-[10px] font-black text-red-100">
+                  <span className="px-2.5 py-0.5 rounded-full bg-red-600/40 border border-red-400/60 text-[10px] font-black text-red-100">
                     สถานะ: จบงาน &amp; ล็อกถาวร
                   </span>
                 </div>
                 <div className="text-slate-300 font-semibold truncate">
                   อุปกรณ์: <span className="text-white font-bold">{securityLockAlert.equipmentName}</span>
                 </div>
-                <div className="pt-1.5 mt-1.5 border-t border-red-500/25 text-amber-300 font-extrabold text-center text-[11px] sm:text-xs">
-                  ติดต่อผู้ดูแลระบบฐานข้อมูล โรงพยาบาลนครพิงค์ : โทร 2299 ต่อ 1117
+                <div className="pt-1.5 mt-1.5 border-t border-red-500/30 text-amber-300 font-extrabold text-center text-xs">
+                  ติดต่อผู้ดูแลระบบฐานข้อมูล
                 </div>
               </div>
 
@@ -1701,13 +1703,13 @@ export default function JobSearch() {
                 onClick={() => setSecurityLockAlert(null)}
                 className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:brightness-110 active:scale-[0.98] text-white text-sm sm:text-base font-black border border-red-300/70 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.75)] cursor-pointer transition-all"
               >
-                รับทราบและปิดหน้าต่างแจ้งเตือน
+                รับทราบและปิดหน้าต่างแจ้งเตือน (ดูรายละเอียดงาน)
               </button>
             </div>
 
             {/* Bottom Hazard Stripe */}
             <div
-              className="h-3.5 w-full shrink-0 border-t border-red-400/70"
+              className="h-3 w-full shrink-0 border-t border-red-400/70"
               style={{
                 background: 'repeating-linear-gradient(-45deg, #dc2626 0 12px, #09090b 12px 24px)',
               }}
