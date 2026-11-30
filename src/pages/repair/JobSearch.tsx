@@ -156,8 +156,8 @@ export default function JobSearch() {
     setSecurityLockAlert((prev) => ({
       seq: (prev?.seq || 0) + 1,
       jobNumber: job.jobNumber || job.id,
-      equipmentName: job.equipmentName || 'อุปกรณ์ส่งซ่อม',
-      completedAt: job.completedDate || job.partnerActivity?.completedAt || '',
+      equipmentName: job.equipmentModel || 'อุปกรณ์ส่งซ่อม',
+      completedAt: job.returnDate || job.partnerActivity?.completedAt || '',
       completedBy: job.returnerName || job.partnerActivity?.completedBy || '',
     }));
   }, []);
@@ -513,7 +513,8 @@ export default function JobSearch() {
           prev && prev.id === job.id
             ? {
                 ...prev,
-                stage: action === 'complete' ? 'complete' : 'unrepairable',
+                stage: 'complete',
+                stageLabel: 'ส่งเครื่องจบงาน',
                 status: action === 'complete' ? 'ซ่อมเสร็จสมบูรณ์' : 'ไม่สามารถซ่อมได้',
                 returnerName: finalReturner || prev.returnerName,
                 solution: finalNote || prev.solution,
