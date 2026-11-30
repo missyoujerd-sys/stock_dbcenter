@@ -210,7 +210,7 @@ export default function RepairDashboard() {
                   {realtimeConnected ? 'Firebase Realtime Sync' : 'กำลังเชื่อมต่อ Firebase...'}
                 </span>
               </div>
-              <p className="text-slate-500 font-medium text-sm mt-1">ระบบติดตามสถานะและตรวจสอบประวัติการซ่อมบำรุงอุปกรณ์คอมพิวเตอร์อย่างมีประสิทธิภาพ (รวมเคสจากศูนย์ซ่อมคู่ค้า Local)</p>
+              <p className="text-slate-500 font-medium text-sm mt-1">ระบบติดตามสถานะและตรวจสอบประวัติการซ่อมบำรุงอุปกรณ์คอมพิวเตอร์อย่างมีประสิทธิภาพ (รวมเคสจากบริษัทผู้ดูแลให้ ร.พ.)</p>
             </div>
             <Link 
               to="/repair/entry"
@@ -326,7 +326,7 @@ export default function RepairDashboard() {
                           ? 'bg-sky-50 text-sky-700 border-sky-200'
                           : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                       }`}>
-                        {isPartnerLocal ? 'ศูนย์ซ่อมคู่ค้า (Local)' : 'แจ้งซ่อมบริษัท'}
+                        {isPartnerLocal ? 'บริษัทผู้ดูแลให้ ร.พ.' : 'แจ้งซ่อมบริษัท'}
                       </span>
                     </div>
                     <div className="font-bold text-slate-800 text-[14px]">{repair.equipmentModel}</div>
