@@ -123,7 +123,7 @@ export default function Login() {
     useEffect(() => {
         const qrTarget = buildAutoLoginUrl(window.location.origin, 'itt', 'itt123456');
         QRCode.toDataURL(qrTarget, {
-            width: 560,
+            width: 640,
             margin: 1,
             errorCorrectionLevel: 'H',
             color: {
@@ -265,7 +265,7 @@ export default function Login() {
                     </div>
                 </div>
             ) : (
-            <div className="login-card overflow-hidden" style={{ position: 'relative', padding: '2.5rem 2.25rem 2rem' }}>
+            <div className="login-card overflow-hidden" style={{ position: 'relative', maxWidth: '470px', padding: '1.85rem 1.85rem 1.75rem' }}>
                 {/* Beautiful Thai Warning Toast */}
                 <div style={{
                     position: 'absolute',
@@ -311,10 +311,6 @@ export default function Login() {
                     </div>
                 </div>
 
-                {/* Mourning Ribbons */}
-                <div className="mourning-ribbon top-left"></div>
-                <div className="mourning-ribbon top-right"></div>
-
                 {/* 2. Large Luxury QR Code Showcase at Top (Primary Entry for Partner Companies) */}
                 <div
                     onClick={handleOpenQrPartnerLogin}
@@ -323,7 +319,7 @@ export default function Login() {
                     onKeyDown={(e) => e.key === 'Enter' && handleOpenQrPartnerLogin()}
                     style={{
                         position: 'relative',
-                        marginTop: '0.35rem',
+                        marginTop: '0.15rem',
                         padding: '24px 20px 22px',
                         borderRadius: '28px',
                         background: 'linear-gradient(155deg, #07162e 0%, #0e2e5c 52%, #0a362a 100%)',
@@ -357,7 +353,7 @@ export default function Login() {
                     {/* Official Crest Title */}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
                         <span style={{
-                            fontSize: '0.72rem',
+                            fontSize: '0.75rem',
                             fontWeight: 800,
                             letterSpacing: '0.18em',
                             color: '#93c5fd',
@@ -366,7 +362,7 @@ export default function Login() {
                             NAKORNPING HOSPITAL
                         </span>
                         <span style={{
-                            fontSize: '1.15rem',
+                            fontSize: '1.22rem',
                             fontWeight: 900,
                             color: '#ffffff',
                             letterSpacing: '0.01em',
@@ -378,11 +374,11 @@ export default function Login() {
                     {/* Large Crystal QR Code Frame */}
                     <div style={{
                         position: 'relative',
-                        width: '196px',
-                        height: '196px',
-                        borderRadius: '22px',
+                        width: 'min(244px, 100%)',
+                        aspectRatio: '1 / 1',
+                        borderRadius: '24px',
                         background: '#ffffff',
-                        padding: '10px',
+                        padding: '11px',
                         border: '3px solid #fbbf24',
                         boxShadow: '0 14px 32px rgba(0,0,0,0.45), 0 0 0 4px rgba(251, 191, 36, 0.16)',
                         flexShrink: 0,
@@ -395,15 +391,15 @@ export default function Login() {
                                 <img
                                     src={loginQrUrl}
                                     alt="QR Code สำหรับบริษัทคู่ค้า ร.พ.นครพิงค์"
-                                    style={{ width: '100%', height: '100%', display: 'block', borderRadius: '12px' }}
+                                    style={{ width: '100%', height: '100%', display: 'block', borderRadius: '14px' }}
                                 />
                                 <div style={{
                                     position: 'absolute',
-                                    width: '40px',
-                                    height: '40px',
-                                    borderRadius: '10px',
+                                    width: '48px',
+                                    height: '48px',
+                                    borderRadius: '12px',
                                     background: '#ffffff',
-                                    padding: '3px',
+                                    padding: '4px',
                                     border: '2px solid #0b2545',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -414,18 +410,18 @@ export default function Login() {
                                 </div>
                             </>
                         ) : (
-                            <FaQrcode size={54} color="#0b2545" />
+                            <FaQrcode size={64} color="#0b2545" />
                         )}
                     </div>
 
                     {/* Prominent Label Below QR */}
                     <div style={{
-                        padding: '8px 20px',
+                        padding: '9px 22px',
                         borderRadius: '999px',
                         background: 'linear-gradient(135deg, rgba(251,191,36,0.2), rgba(245,158,11,0.12))',
                         border: '1.5px solid rgba(251, 191, 36, 0.55)',
                         color: '#fde68a',
-                        fontSize: '0.98rem',
+                        fontSize: '1.02rem',
                         fontWeight: 800,
                         letterSpacing: '0.02em',
                         lineHeight: 1.35,
