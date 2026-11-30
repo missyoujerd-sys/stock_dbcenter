@@ -239,6 +239,7 @@ export function normalizePartnerRepairCase(c: Record<string, any>, fallbackKey =
   const returnDate = String(c.completedDate || '').trim();
   const stage = classifyJobStage(rawStatus, undefined, returnDate);
   const techName = String(c.assignedTech || c.signatures?.technician?.name || '').trim();
+  const returnerName = String(c.returnerName || c.partnerActivity?.completedBy || techName || '').trim();
   const symptomParts = [String(c.symptom || '').trim(), String(c.symptomDetail || '').trim()].filter(Boolean);
 
   return {
@@ -260,7 +261,7 @@ export function normalizePartnerRepairCase(c: Record<string, any>, fallbackKey =
     receivedDate: String(c.receivedDate || c.dateReported || ''),
     staffReceiptName: String(c.signatures?.approver?.name || ''),
     staffReceiptDate: returnDate,
-    returnerName: techName,
+    returnerName,
     returnDate,
     isWarranty: String(c.warrantyStatus || '') !== 'Out of Warranty',
     source: 'firebase',
@@ -561,11 +562,12 @@ export const JobSearchService = {
   async updateFirebaseJobAction(
     job: JobRecord,
     action: JobActionType,
-    opts?: { operatorName?: string; companyName?: string; note?: string }
+    opts?: { operatorName?: string; returnerName?: string; companyName?: string; note?: string }
   ): Promise<void> {
     const now = new Date().toISOString();
     const today = getTodayLocalIso();
     const operatorName = (opts?.operatorName || '').trim();
+    const returnerName = (opts?.returnerName || '').trim();
     const companyName = (opts?.companyName || '').trim();
     const note = (opts?.note || '').trim();
 
@@ -603,20 +605,24 @@ export const JobSearchService = {
           ...(note ? { lastNote: note } : {}),
         };
       } else if (action === 'complete') {
+        const finalReturner = returnerName || operatorName;
         updates.status = 'Completed';
         updates.completedDate = today;
         if (operatorName) {
           updates.assignedTech = operatorName;
-          updates['signatures/technician/name'] = operatorName;
+        }
+        if (finalReturner) {
+          updates.returnerName = finalReturner;
+          updates['signatures/technician/name'] = finalReturner;
         }
         if (note) updates.solution = note;
         updates.partnerActivity = {
           ...prevAct,
           acceptedAt: prevAct.acceptedAt || now,
-          acceptedBy: prevAct.acceptedBy || operatorName || companyName || 'Partner',
+          acceptedBy: prevAct.acceptedBy || operatorName || finalReturner || companyName || 'Partner',
           acceptedCompany: companyName || prevAct.acceptedCompany || job.companyName || '',
           completedAt: now,
-          completedBy: operatorName || companyName || prevAct.acceptedBy || 'Partner',
+          completedBy: finalReturner || companyName || prevAct.acceptedBy || 'Partner',
           lastAction: 'complete',
           ...(note ? { lastNote: note } : {}),
         };
@@ -667,9 +673,10 @@ export const JobSearchService = {
       repairUpdates.status = 'การซ่อมแซม';
       if (note) repairUpdates.statusDetail = `รออะไหล่: ${note}`;
     } else if (action === 'complete') {
+      const finalReturner = returnerName || operatorName;
       repairUpdates.status = 'ดำเนินการซ่อมแล้ว';
       repairUpdates.returnDate = today;
-      if (operatorName) repairUpdates.returnerName = operatorName;
+      if (finalReturner) repairUpdates.returnerName = finalReturner;
       if (note) repairUpdates.statusDetail = note;
     } else if (action === 'unrepairable') {
       repairUpdates.status = 'ส่งคืนค่าซ่อมไม่คุ้ม';
