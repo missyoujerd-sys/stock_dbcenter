@@ -14,8 +14,14 @@ export interface PartnerActivity {
   acceptedAt?: string;
   acceptedBy?: string;
   acceptedCompany?: string;
+  acceptedPhoto?: string;
+  acceptedPhotoFilter?: string;
+  acceptedPhotoAt?: string;
   completedAt?: string;
   completedBy?: string;
+  completedPhoto?: string;
+  completedPhotoFilter?: string;
+  completedPhotoAt?: string;
   lastNote?: string;
   lastAction?: string;
 }
@@ -51,6 +57,8 @@ export interface JobRecord {
   category?: string;
   syncSource?: string;
   syncVersion?: number;
+  acceptedPhoto?: string;
+  completedPhoto?: string;
   partnerActivity?: PartnerActivity;
   createdAt: string;
   updatedAt: string;
@@ -229,6 +237,12 @@ export function normalizeFirebaseRepair(r: RepairRecord): JobRecord {
     source: 'firebase',
     firebaseNode: 'repairs',
     syncSource: (r as any).syncSource || '',
+    acceptedPhoto: String((r as any).acceptedPhoto || (r as any).partnerActivity?.acceptedPhoto || ''),
+    completedPhoto: String((r as any).completedPhoto || (r as any).partnerActivity?.completedPhoto || ''),
+    partnerActivity:
+      (r as any).partnerActivity && typeof (r as any).partnerActivity === 'object'
+        ? (r as any).partnerActivity
+        : undefined,
     createdAt: r.createdAt || '',
     updatedAt: r.updatedAt || '',
   };
@@ -273,6 +287,8 @@ export function normalizePartnerRepairCase(c: Record<string, any>, fallbackKey =
     category: String(c.category || ''),
     syncSource: String(c.syncSource || ''),
     syncVersion: Number(c.syncVersion || 0),
+    acceptedPhoto: String(c.acceptedPhoto || c.partnerActivity?.acceptedPhoto || ''),
+    completedPhoto: String(c.completedPhoto || c.partnerActivity?.completedPhoto || ''),
     partnerActivity: c.partnerActivity && typeof c.partnerActivity === 'object' ? c.partnerActivity : undefined,
     createdAt: String(c.createdAt || ''),
     updatedAt: String(c.updatedAt || c.createdAt || ''),
@@ -562,7 +578,16 @@ export const JobSearchService = {
   async updateFirebaseJobAction(
     job: JobRecord,
     action: JobActionType,
-    opts?: { operatorName?: string; returnerName?: string; companyName?: string; note?: string }
+    opts?: {
+      operatorName?: string;
+      returnerName?: string;
+      companyName?: string;
+      note?: string;
+      acceptPhoto?: string;
+      acceptPhotoFilter?: string;
+      completePhoto?: string;
+      completePhotoFilter?: string;
+    }
   ): Promise<void> {
     const now = new Date().toISOString();
     const today = getTodayLocalIso();
@@ -570,6 +595,10 @@ export const JobSearchService = {
     const returnerName = (opts?.returnerName || '').trim();
     const companyName = (opts?.companyName || '').trim();
     const note = (opts?.note || '').trim();
+    const acceptPhoto = (opts?.acceptPhoto || '').trim();
+    const acceptPhotoFilter = (opts?.acceptPhotoFilter || '').trim();
+    const completePhoto = (opts?.completePhoto || '').trim();
+    const completePhotoFilter = (opts?.completePhotoFilter || '').trim();
 
     if (job.firebaseNode === 'partner_repair_cases') {
       const prevAct = job.partnerActivity || {};
@@ -580,6 +609,27 @@ export const JobSearchService = {
         updatedAt: now,
         updatedBy: operatorName || companyName || 'vercel',
       };
+      if (acceptPhoto) {
+        updates.acceptedPhoto = acceptPhoto;
+      }
+      if (completePhoto) {
+        updates.completedPhoto = completePhoto;
+      }
+
+      const photoMetaAccept = acceptPhoto
+        ? {
+            acceptedPhoto: acceptPhoto,
+            acceptedPhotoFilter: acceptPhotoFilter || prevAct.acceptedPhotoFilter || 'Original',
+            acceptedPhotoAt: now,
+          }
+        : {};
+      const photoMetaComplete = completePhoto
+        ? {
+            completedPhoto: completePhoto,
+            completedPhotoFilter: completePhotoFilter || prevAct.completedPhotoFilter || 'Original',
+            completedPhotoAt: now,
+          }
+        : {};
 
       if (action === 'accept') {
         updates.status = 'Under Repair';
@@ -592,6 +642,8 @@ export const JobSearchService = {
           acceptedCompany: companyName || prevAct.acceptedCompany || job.companyName || '',
           lastAction: 'accept',
           ...(note ? { lastNote: note } : {}),
+          ...photoMetaAccept,
+          ...photoMetaComplete,
         };
       } else if (action === 'waiting_parts') {
         updates.status = 'Waiting for Parts';
@@ -603,6 +655,8 @@ export const JobSearchService = {
           acceptedCompany: companyName || prevAct.acceptedCompany || job.companyName || '',
           lastAction: 'waiting_parts',
           ...(note ? { lastNote: note } : {}),
+          ...photoMetaAccept,
+          ...photoMetaComplete,
         };
       } else if (action === 'complete') {
         const finalReturner = returnerName || operatorName;
@@ -625,6 +679,8 @@ export const JobSearchService = {
           completedBy: finalReturner || companyName || prevAct.acceptedBy || 'Partner',
           lastAction: 'complete',
           ...(note ? { lastNote: note } : {}),
+          ...photoMetaAccept,
+          ...photoMetaComplete,
         };
       } else if (action === 'unrepairable') {
         updates.status = 'Unrepairable';
@@ -658,10 +714,32 @@ export const JobSearchService = {
     }
 
     // Standard repairs node
+    const prevRepairAct = job.partnerActivity || {};
     const repairUpdates: Record<string, any> = {
       syncSource: 'vercel',
       updatedAt: now,
     };
+    if (acceptPhoto) repairUpdates.acceptedPhoto = acceptPhoto;
+    if (completePhoto) repairUpdates.completedPhoto = completePhoto;
+    if (acceptPhoto || completePhoto) {
+      repairUpdates.partnerActivity = {
+        ...prevRepairAct,
+        ...(acceptPhoto
+          ? {
+              acceptedPhoto: acceptPhoto,
+              acceptedPhotoFilter: acceptPhotoFilter || prevRepairAct.acceptedPhotoFilter || 'Original',
+              acceptedPhotoAt: now,
+            }
+          : {}),
+        ...(completePhoto
+          ? {
+              completedPhoto: completePhoto,
+              completedPhotoFilter: completePhotoFilter || prevRepairAct.completedPhotoFilter || 'Original',
+              completedPhotoAt: now,
+            }
+          : {}),
+      };
+    }
 
     if (action === 'accept' || action === 'reopen') {
       repairUpdates.status = 'การซ่อมแซม';
