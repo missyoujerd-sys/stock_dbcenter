@@ -12,10 +12,11 @@ import {
 } from 'lucide-react';
 
 /** Renders a full-bleed edge-to-edge logo badge that fills rounded tile corners cleanly. */
-export default function CompanyEmblem({ company }) {
+export default function CompanyEmblem({ company, large = false }) {
   if (!company) return null;
 
-  switch (company.emblemType) {
+  const renderBadge = () => {
+    switch (company.emblemType) {
     case 'chichang':
       return (
         <div className="w-full h-full bg-gradient-to-br from-[#18181b] via-[#09090b] to-black text-white flex flex-col items-center justify-center px-1.5 select-none">
@@ -142,4 +143,11 @@ export default function CompanyEmblem({ company }) {
         </div>
       );
   }
+  };
+
+  return (
+    <div className={`w-full h-full ${large ? 'scale-[1.15]' : ''} transition-transform`}>
+      {renderBadge()}
+    </div>
+  );
 }

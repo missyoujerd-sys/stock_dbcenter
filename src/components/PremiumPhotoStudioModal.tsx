@@ -6,6 +6,7 @@ import {
   Sparkles,
   SwitchCamera,
   RotateCcw,
+  RotateCw,
   Check,
   X,
   SlidersHorizontal,
@@ -190,6 +191,8 @@ async function bakeFilteredPhoto(
   preset: PhotoFilterPreset,
   extraBrightness: number,
   extraContrast: number,
+  rotationDeg = 0,
+  fineAngleDeg = 0,
   stampMeta?: { jobNumber: string; stageTag: string }
 ): Promise<string> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -204,14 +207,34 @@ async function bakeFilteredPhoto(
   const w = Math.max(1, Math.round((img.width || 640) * scale));
   const h = Math.max(1, Math.round((img.height || 480) * scale));
 
+  const normRot = ((rotationDeg % 360) + 360) % 360;
+  const isQuarter = normRot === 90 || normRot === 270;
+  const outW = isQuarter ? h : w;
+  const outH = isQuarter ? w : h;
+
+  const fineRad = (fineAngleDeg * Math.PI) / 180;
+  const totalRad = ((normRot + fineAngleDeg) * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(fineRad));
+  const absSin = Math.abs(Math.sin(fineRad));
+  const coverScale =
+    fineAngleDeg === 0
+      ? 1
+      : Math.max((outW * absCos + outH * absSin) / outW, (outW * absSin + outH * absCos) / outH);
+
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ไม่สามารถสร้าง Canvas สำหรับแต่งรูปภาพได้');
 
-  ctx.drawImage(img, 0, 0, w, h);
-  applyPixelFilter(ctx, w, h, preset, extraBrightness, extraContrast);
+  ctx.save();
+  ctx.translate(outW / 2, outH / 2);
+  ctx.rotate(totalRad);
+  ctx.scale(coverScale, coverScale);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+
+  applyPixelFilter(ctx, outW, outH, preset, extraBrightness, extraContrast);
 
   if (stampMeta) {
     const nowText = new Date().toLocaleString('th-TH', {
@@ -222,15 +245,15 @@ async function bakeFilteredPhoto(
       minute: '2-digit',
     });
     const label = `#${stampMeta.jobNumber} • ${stampMeta.stageTag} • ${nowText}`;
-    const fontSize = Math.max(11, Math.round(w * 0.024));
+    const fontSize = Math.max(11, Math.round(outW * 0.024));
     ctx.font = `700 ${fontSize}px Prompt, system-ui, sans-serif`;
     const metrics = ctx.measureText(label);
     const padX = Math.round(fontSize * 0.75);
     const padY = Math.round(fontSize * 0.45);
-    const boxW = Math.min(w - 16, Math.round(metrics.width + padX * 2));
+    const boxW = Math.min(outW - 16, Math.round(metrics.width + padX * 2));
     const boxH = Math.round(fontSize + padY * 2);
-    const x = w - boxW - 10;
-    const y = h - boxH - 10;
+    const x = outW - boxW - 10;
+    const y = outH - boxH - 10;
 
     ctx.fillStyle = 'rgba(11, 37, 69, 0.78)';
     ctx.beginPath();
@@ -302,6 +325,8 @@ export function PremiumPhotoStudioModal({
   const [selectedFilterId, setSelectedFilterId] = useState<string>('hospital_pro');
   const [extraBrightness, setExtraBrightness] = useState<number>(1);
   const [extraContrast, setExtraContrast] = useState<number>(1);
+  const [rotationDeg, setRotationDeg] = useState<number>(0);
+  const [fineAngleDeg, setFineAngleDeg] = useState<number>(0);
   const [includeStamp, setIncludeStamp] = useState<boolean>(true);
   const [showOriginalHold, setShowOriginalHold] = useState<boolean>(false);
 
@@ -353,6 +378,8 @@ export function PremiumPhotoStudioModal({
     setSelectedFilterId(initialImage ? 'original' : 'hospital_pro');
     setExtraBrightness(1);
     setExtraContrast(1);
+    setRotationDeg(0);
+    setFineAngleDeg(0);
     setShowOriginalHold(false);
     setCameraError('');
   }, [isOpen, initialMode, initialImage, stopStream]);
@@ -431,6 +458,8 @@ export function PremiumPhotoStudioModal({
     const snapped = canvas.toDataURL('image/jpeg', 0.92);
     stopStream();
     setSourceImage(snapped);
+    setRotationDeg(0);
+    setFineAngleDeg(0);
     setStep('edit');
   };
 
@@ -443,6 +472,8 @@ export function PremiumPhotoStudioModal({
       if (typeof reader.result === 'string') {
         stopStream();
         setSourceImage(reader.result);
+        setRotationDeg(0);
+        setFineAngleDeg(0);
         setStep('edit');
       }
     };
@@ -453,6 +484,8 @@ export function PremiumPhotoStudioModal({
     setSelectedFilterId('original');
     setExtraBrightness(1);
     setExtraContrast(1);
+    setRotationDeg(0);
+    setFineAngleDeg(0);
     setShowOriginalHold(false);
   };
 
@@ -465,6 +498,8 @@ export function PremiumPhotoStudioModal({
         activePreset,
         extraBrightness,
         extraContrast,
+        rotationDeg,
+        fineAngleDeg,
         includeStamp ? { jobNumber, stageTag } : undefined
       );
       onConfirm({ dataUrl: bakedUrl, filterName: activePreset.label });
@@ -547,21 +582,21 @@ export function PremiumPhotoStudioModal({
         />
 
         {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-5 space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-2.5 sm:space-y-3">
           {/* Viewport */}
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-inner aspect-[4/3] max-h-[46dvh] w-full flex items-center justify-center">
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-inner aspect-[16/10] sm:aspect-[4/3] max-h-[36dvh] sm:max-h-[40dvh] w-full flex items-center justify-center">
             {step === 'camera' ? (
               cameraError ? (
-                <div className="p-5 text-center space-y-3 max-w-md">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-300 flex items-center justify-center">
-                    <Camera size={28} />
+                <div className="p-4 text-center space-y-2.5 max-w-md">
+                  <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-300 flex items-center justify-center">
+                    <Camera size={24} />
                   </div>
-                  <div className="text-sm font-bold text-slate-200 leading-relaxed">{cameraError}</div>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <div className="text-xs sm:text-sm font-bold text-slate-200 leading-relaxed">{cameraError}</div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => nativeCameraRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-black border-0 cursor-pointer shadow-md"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-black border-0 cursor-pointer shadow-md"
                     >
                       <Camera size={15} />
                       เปิดกล้องอุปกรณ์
@@ -569,7 +604,7 @@ export function PremiumPhotoStudioModal({
                     <button
                       type="button"
                       onClick={() => filePickerRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold border border-white/25 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold border border-white/25 cursor-pointer"
                     >
                       <ImagePlus size={15} />
                       เลือกรูปจากเครื่อง
@@ -604,39 +639,55 @@ export function PremiumPhotoStudioModal({
                 </>
               )
             ) : (
-              sourceImage && (
-                <div className="relative w-full h-full flex items-center justify-center bg-slate-950">
-                  <img
-                    src={sourceImage}
-                    alt="ตัวอย่างภาพ"
-                    style={{ filter: combinedCssFilter }}
-                    className="max-w-full max-h-full object-contain transition-[filter] duration-150"
-                  />
-                  {includeStamp && (
-                    <div className="pointer-events-none absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-[#0b2545]/85 border border-amber-300/80 text-[10px] font-extrabold text-amber-100 shadow-md">
-                      #{jobNumber} • {stageTag}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onMouseDown={() => setShowOriginalHold(true)}
-                    onMouseUp={() => setShowOriginalHold(false)}
-                    onMouseLeave={() => setShowOriginalHold(false)}
-                    onTouchStart={() => setShowOriginalHold(true)}
-                    onTouchEnd={() => setShowOriginalHold(false)}
-                    onClick={() => setShowOriginalHold((v) => !v)}
-                    className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 hover:bg-black/80 border border-white/25 text-[10px] font-bold text-white cursor-pointer"
-                  >
-                    <Eye size={12} className="text-amber-300" />
-                    {showOriginalHold ? 'กำลังดูต้นฉบับ' : 'เทียบต้นฉบับ'}
-                  </button>
-                </div>
-              )
+              sourceImage && (() => {
+                const isQuarterPreview = Math.abs(rotationDeg % 180) === 90;
+                const totalDeg = rotationDeg + fineAngleDeg;
+                return (
+                  <div className="relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden">
+                    <img
+                      src={sourceImage}
+                      alt="ตัวอย่างภาพ"
+                      style={{
+                        filter: combinedCssFilter,
+                        transform: `rotate(${totalDeg}deg)${
+                          fineAngleDeg !== 0 ? ` scale(${(1 + Math.abs(fineAngleDeg) * 0.008).toFixed(3)})` : ''
+                        }`,
+                        maxWidth: isQuarterPreview ? '56%' : '100%',
+                        maxHeight: isQuarterPreview ? '80%' : '100%',
+                      }}
+                      className="object-contain transition-all duration-150"
+                    />
+                    {totalDeg !== 0 && (
+                      <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-sky-500/85 border border-sky-200/70 text-[10px] font-black text-white shadow-md">
+                        หมุน {totalDeg}°
+                      </div>
+                    )}
+                    {includeStamp && (
+                      <div className="pointer-events-none absolute bottom-2 right-2.5 px-2.5 py-0.5 rounded-full bg-[#0b2545]/85 border border-amber-300/80 text-[10px] font-extrabold text-amber-100 shadow-md">
+                        #{jobNumber} • {stageTag}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onMouseDown={() => setShowOriginalHold(true)}
+                      onMouseUp={() => setShowOriginalHold(false)}
+                      onMouseLeave={() => setShowOriginalHold(false)}
+                      onTouchStart={() => setShowOriginalHold(true)}
+                      onTouchEnd={() => setShowOriginalHold(false)}
+                      onClick={() => setShowOriginalHold((v) => !v)}
+                      className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 hover:bg-black/80 border border-white/25 text-[10px] font-bold text-white cursor-pointer"
+                    >
+                      <Eye size={12} className="text-amber-300" />
+                      {showOriginalHold ? 'กำลังดูต้นฉบับ' : 'เทียบต้นฉบับ'}
+                    </button>
+                  </div>
+                );
+              })()
             )}
           </div>
 
-          {/* Filter Preset Strip (Works Live on Camera AND in Editor) */}
-          <div className="space-y-1.5">
+          {/* Filter Preset Strip + Rotate 90° Quick Button */}
+          <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-extrabold text-amber-200/95">
               <span className="flex items-center gap-1.5">
                 <Sparkles size={13} className="text-amber-300" />
@@ -644,7 +695,7 @@ export function PremiumPhotoStudioModal({
               </span>
               <span className="text-slate-400 font-semibold">{activePreset.shortDesc}</span>
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1">
               {PHOTO_FILTERS.map((preset) => {
                 const isActive = preset.id === selectedFilterId;
                 return (
@@ -655,7 +706,7 @@ export function PremiumPhotoStudioModal({
                       setSelectedFilterId(preset.id);
                       setShowOriginalHold(false);
                     }}
-                    className={`shrink-0 flex flex-col items-center gap-1 p-1.5 rounded-xl border transition-all cursor-pointer min-w-[78px] ${
+                    className={`shrink-0 flex flex-col items-center gap-1 p-1.5 rounded-xl border transition-all cursor-pointer min-w-[70px] sm:min-w-[74px] ${
                       isActive
                         ? 'bg-amber-400/20 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
                         : 'bg-white/5 border-white/15 hover:bg-white/10'
@@ -663,7 +714,7 @@ export function PremiumPhotoStudioModal({
                   >
                     <span
                       style={{ background: preset.swatchGradient }}
-                      className="w-10 h-6 rounded-lg border border-white/30 shadow-inner"
+                      className="w-9 h-5 rounded-md border border-white/30 shadow-inner"
                     />
                     <span className={`text-[10px] font-extrabold whitespace-nowrap ${isActive ? 'text-amber-200' : 'text-slate-200'}`}>
                       {preset.label}
@@ -671,17 +722,130 @@ export function PremiumPhotoStudioModal({
                   </button>
                 );
               })}
+
+              {step === 'edit' && (
+                <button
+                  type="button"
+                  onClick={() => setRotationDeg((r) => (r + 90) % 360)}
+                  title="หมุนภาพ 90 องศา"
+                  className="shrink-0 flex flex-col items-center justify-center gap-1 p-1.5 rounded-xl border bg-sky-500/20 border-sky-300/75 hover:bg-sky-500/30 shadow-[0_0_14px_rgba(56,189,248,0.28)] cursor-pointer min-w-[72px] sm:min-w-[76px] active:scale-[0.96] transition-all"
+                >
+                  <span className="w-9 h-5 rounded-md bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-inner">
+                    <RotateCw size={13} strokeWidth={2.5} />
+                  </span>
+                  <span className="text-[10px] font-extrabold text-sky-200 whitespace-nowrap">
+                    หมุน 90° ({rotationDeg}°)
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Step-Specific Controls */}
+          {/* Editor Sliders (Brightness, Contrast, Angle) + Watermark Stamp */}
+          {step === 'edit' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-2xl bg-white/5 border border-white/15 p-2.5 sm:p-3">
+              <label className="block space-y-1 text-[11px] sm:text-xs">
+                <div className="flex justify-between font-bold text-slate-200">
+                  <span className="flex items-center gap-1"><SlidersHorizontal size={11} className="text-amber-300" /> ความสว่าง</span>
+                  <span className="font-mono text-amber-200">{Math.round(extraBrightness * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.8"
+                  max="1.3"
+                  step="0.02"
+                  value={extraBrightness}
+                  onChange={(e) => setExtraBrightness(Number(e.target.value))}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="block space-y-1 text-[11px] sm:text-xs">
+                <div className="flex justify-between font-bold text-slate-200">
+                  <span className="flex items-center gap-1"><SlidersHorizontal size={11} className="text-emerald-300" /> ความคมชัด</span>
+                  <span className="font-mono text-emerald-200">{Math.round(extraContrast * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.85"
+                  max="1.35"
+                  step="0.02"
+                  value={extraContrast}
+                  onChange={(e) => setExtraContrast(Number(e.target.value))}
+                  className="w-full accent-emerald-400 cursor-pointer"
+                />
+              </label>
+
+              <div className="space-y-1 text-[11px] sm:text-xs">
+                <div className="flex items-center justify-between gap-1 font-bold text-slate-200">
+                  <span className="flex items-center gap-1">
+                    <RotateCw size={11} className="text-sky-300" />
+                    ปรับองศา ({rotationDeg + fineAngleDeg}°)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setRotationDeg((r) => (r + 270) % 360)}
+                      className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-black text-sky-200 border-0 cursor-pointer"
+                      title="หมุนซ้าย 90°"
+                    >
+                      -90°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRotationDeg((r) => (r + 90) % 360)}
+                      className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-black text-sky-200 border-0 cursor-pointer"
+                      title="หมุนขวา 90°"
+                    >
+                      +90°
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="-45"
+                  max="45"
+                  step="1"
+                  value={fineAngleDeg}
+                  onChange={(e) => setFineAngleDeg(Number(e.target.value))}
+                  className="w-full accent-sky-400 cursor-pointer"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-amber-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeStamp}
+                    onChange={(e) => setIncludeStamp(e.target.checked)}
+                    className="w-4 h-4 accent-amber-400 rounded cursor-pointer"
+                  />
+                  <ShieldCheck size={14} className="text-amber-300" />
+                  <span>ประทับตราเลข Jop &amp; เวลาบนรูปหลักฐาน</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleResetAdjustments}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-slate-200 border-0 cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  รีเซ็ตค่าทั้งหมด
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Pinned Bottom Action Bar (Always Visible Without Scrolling) */}
+        <div className="shrink-0 border-t border-white/15 bg-[#08121e]/95 px-3.5 py-2.5 sm:px-5 sm:py-3">
           {step === 'camera' ? (
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => filePickerRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
                 >
                   <ImagePlus size={15} className="text-amber-300" />
                   เลือกรูป
@@ -689,7 +853,7 @@ export function PremiumPhotoStudioModal({
                 <button
                   type="button"
                   onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
                 >
                   <SwitchCamera size={15} className="text-sky-300" />
                   สลับกล้อง
@@ -700,102 +864,42 @@ export function PremiumPhotoStudioModal({
                 type="button"
                 disabled={!cameraReady}
                 onClick={handleCaptureFrame}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-105 text-slate-950 text-sm font-black border-2 border-amber-200 shadow-[0_10px_28px_-6px_rgba(245,158,11,0.75)] cursor-pointer disabled:opacity-40 active:scale-[0.97] transition-all"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black border-2 border-amber-200 shadow-[0_10px_28px_-6px_rgba(245,158,11,0.75)] cursor-pointer disabled:opacity-40 active:scale-[0.97] transition-all"
               >
-                <Camera size={18} />
+                <Camera size={17} />
                 <span>กดถ่ายภาพ</span>
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              {/* Sliders + Watermark Stamp */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl bg-white/5 border border-white/15 p-3">
-                <label className="block space-y-1 text-xs">
-                  <div className="flex justify-between font-bold text-slate-200">
-                    <span className="flex items-center gap-1"><SlidersHorizontal size={12} className="text-amber-300" /> ความสว่าง</span>
-                    <span className="font-mono text-amber-200">{Math.round(extraBrightness * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.8"
-                    max="1.3"
-                    step="0.02"
-                    value={extraBrightness}
-                    onChange={(e) => setExtraBrightness(Number(e.target.value))}
-                    className="w-full accent-amber-400 cursor-pointer"
-                  />
-                </label>
-
-                <label className="block space-y-1 text-xs">
-                  <div className="flex justify-between font-bold text-slate-200">
-                    <span className="flex items-center gap-1"><SlidersHorizontal size={12} className="text-emerald-300" /> ความคมชัด</span>
-                    <span className="font-mono text-emerald-200">{Math.round(extraContrast * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.85"
-                    max="1.35"
-                    step="0.02"
-                    value={extraContrast}
-                    onChange={(e) => setExtraContrast(Number(e.target.value))}
-                    className="w-full accent-emerald-400 cursor-pointer"
-                  />
-                </label>
-
-                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-amber-100 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeStamp}
-                      onChange={(e) => setIncludeStamp(e.target.checked)}
-                      className="w-4 h-4 accent-amber-400 rounded cursor-pointer"
-                    />
-                    <ShieldCheck size={14} className="text-amber-300" />
-                    <span>ประทับตราเลข Jop &amp; เวลาบนรูปหลักฐาน</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={handleResetAdjustments}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-slate-200 border-0 cursor-pointer"
-                  >
-                    <RotateCcw size={12} />
-                    รีเซ็ตฟิลเตอร์
-                  </button>
-                </div>
-              </div>
-
-              {/* Editor Bottom Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setStep('camera')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
-                  >
-                    <Camera size={14} className="text-amber-300" />
-                    ถ่ายใหม่
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => filePickerRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
-                  >
-                    <ImagePlus size={14} className="text-sky-300" />
-                    เปลี่ยนรูป
-                  </button>
-                </div>
-
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={saving || !sourceImage}
-                  onClick={handleApplyAndSave}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:brightness-110 text-white text-xs sm:text-sm font-black border border-emerald-300/75 shadow-[0_10px_26px_-6px_rgba(16,185,129,0.75)] cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+                  onClick={() => setStep('camera')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
                 >
-                  {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} className="text-amber-300" />}
-                  <span>{saving ? 'กำลังประมวลผลภาพ...' : 'ยืนยันใช้รูปภาพนี้'}</span>
+                  <Camera size={14} className="text-amber-300" />
+                  ถ่ายใหม่
+                </button>
+                <button
+                  type="button"
+                  onClick={() => filePickerRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold border border-white/20 cursor-pointer"
+                >
+                  <ImagePlus size={14} className="text-sky-300" />
+                  เปลี่ยนรูป
                 </button>
               </div>
+
+              <button
+                type="button"
+                disabled={saving || !sourceImage}
+                onClick={handleApplyAndSave}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:brightness-110 text-white text-xs sm:text-sm font-black border border-emerald-300/75 shadow-[0_10px_26px_-6px_rgba(16,185,129,0.75)] cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+              >
+                {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} className="text-amber-300" />}
+                <span>{saving ? 'กำลังประมวลผลภาพ...' : 'ยืนยันใช้รูปภาพนี้'}</span>
+              </button>
             </div>
           )}
         </div>
