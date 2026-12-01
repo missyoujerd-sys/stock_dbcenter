@@ -22,8 +22,6 @@ import {
   ArrowRight,
   Clock,
   FileText,
-  FileDown,
-  Loader2,
   Check,
   Camera,
   ImagePlus,
@@ -33,7 +31,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import CompanyEmblem from '../../components/CompanyEmblem';
-import { JobEvidencePdfSheet, exportJobEvidencePdf } from '../../components/JobEvidencePdfSheet';
+import {
+  JobEvidencePdfSheet,
+  JobEvidencePreviewModal,
+  exportJobEvidencePdf,
+} from '../../components/JobEvidencePdfSheet';
 import { PremiumPhotoStudioModal, PhotoLightboxModal } from '../../components/PremiumPhotoStudioModal';
 import {
   JobSearchService,
@@ -160,38 +162,14 @@ export default function JobSearch() {
   const [apiTestResult, setApiTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [updatingStage, setUpdatingStage] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [showEvidencePreview, setShowEvidencePreview] = useState(false);
   const pdfSheetRef = useRef<HTMLDivElement>(null);
-  const [securityLockAlert, setSecurityLockAlert] = useState<{
-    seq: number;
-    jobNumber: string;
-    equipmentName: string;
-    completedAt?: string;
-    completedBy?: string;
-  } | null>(null);
 
   const isJobCompletedLocked = useCallback(
     (job: JobRecord | null | undefined) =>
       Boolean(job && !isAdmin_2 && (getJobBucket(job) === 'completed' || job.stage === 'complete')),
     [isAdmin_2]
   );
-
-  const triggerSecurityLockAlert = useCallback((job: JobRecord) => {
-    playBeep('alarm');
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      try {
-        navigator.vibrate([240, 80, 240, 80, 360]);
-      } catch {
-        // Ignore vibrate restrictions
-      }
-    }
-    setSecurityLockAlert((prev) => ({
-      seq: (prev?.seq || 0) + 1,
-      jobNumber: job.jobNumber || job.id,
-      equipmentName: job.equipmentModel || 'อุปกรณ์ส่งซ่อม',
-      completedAt: job.returnDate || job.partnerActivity?.completedAt || '',
-      completedBy: job.returnerName || job.partnerActivity?.completedBy || '',
-    }));
-  }, []);
 
   const handleExportEvidencePdf = useCallback(async () => {
     if (!selectedJob || exportingPdf) return;
@@ -220,7 +198,10 @@ export default function JobSearch() {
       e.target.value = '';
       if (!file) return;
       if (isJobCompletedLocked(selectedJob)) {
-        if (selectedJob) triggerSecurityLockAlert(selectedJob);
+        setActionBanner({
+          ok: false,
+          msg: 'ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล (สิทธิ์ Admin เท่านั้น)',
+        });
         return;
       }
       const reader = new FileReader();
@@ -235,7 +216,7 @@ export default function JobSearch() {
       };
       reader.readAsDataURL(file);
     },
-    [isJobCompletedLocked, selectedJob, triggerSecurityLockAlert]
+    [isJobCompletedLocked, selectedJob]
   );
 
   const allJobs = useMemo(() => {
@@ -326,7 +307,7 @@ export default function JobSearch() {
     setCompletePhotoError(false);
     setPhotoStudioState(null);
     setLightboxState(null);
-    setSecurityLockAlert(null);
+    setShowEvidencePreview(false);
 
     const existingAcceptPhoto = (job.acceptedPhoto || job.partnerActivity?.acceptedPhoto || '').trim();
     const existingAcceptFilter = (job.partnerActivity?.acceptedPhotoFilter || '').trim();
@@ -361,23 +342,20 @@ export default function JobSearch() {
     );
     setNoteInput(job.solution || job.partnerActivity?.lastNote || job.statusDetail || '');
 
-    if (lockedCompleted) {
-      triggerSecurityLockAlert(job);
-      return;
+    if (!lockedCompleted) {
+      if (focusField === 'operator') {
+        setTimeout(() => {
+          operatorInputRef.current?.focus();
+          operatorInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 60);
+      } else if (focusField === 'returner') {
+        setTimeout(() => {
+          returnerInputRef.current?.focus();
+          returnerInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 60);
+      }
     }
-
-    if (focusField === 'operator') {
-      setTimeout(() => {
-        operatorInputRef.current?.focus();
-        operatorInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 60);
-    } else if (focusField === 'returner') {
-      setTimeout(() => {
-        returnerInputRef.current?.focus();
-        returnerInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 60);
-    }
-  }, [partnerCompany, currentUser, isJobCompletedLocked, triggerSecurityLockAlert]);
+  }, [partnerCompany, currentUser, isJobCompletedLocked]);
 
   useEffect(() => {
     if (!showApiModal && !selectedJob) {
@@ -516,7 +494,6 @@ export default function JobSearch() {
     if (!currentUser || job.source !== 'firebase') return;
 
     if (isJobCompletedLocked(job)) {
-      triggerSecurityLockAlert(job);
       setActionBanner({
         ok: false,
         msg: 'ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล (สิทธิ์ Admin เท่านั้น)',
@@ -713,27 +690,14 @@ export default function JobSearch() {
               </div>
             </div>
 
-            {/* Right-Aligned Partner Company Badge + Live Sync & Controls */}
-            <div className="relative z-10 w-full lg:w-auto flex flex-col sm:flex-row lg:items-center gap-2 sm:gap-2.5 shrink-0 lg:ml-auto">
+            {/* Right-Aligned Enlarged Partner Company Logo + Live Sync & Controls */}
+            <div className="relative z-10 w-full lg:w-auto flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3.5 shrink-0 lg:ml-auto">
               {partnerCompany && (
                 <div
-                  style={{
-                    background: partnerCompany.gradient,
-                    boxShadow: `0 12px 26px -8px ${partnerCompany.shadow || 'rgba(0,0,0,0.45)'}`,
-                  }}
-                  className="w-full sm:w-auto flex items-center gap-2.5 px-3 py-1.5 rounded-2xl border border-amber-300/65 text-white shrink-0"
+                  title={partnerCompany.name}
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 shrink-0 flex items-center justify-center p-0"
                 >
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-md border-2 border-white/90 shrink-0 flex items-center justify-center p-0">
-                    <CompanyEmblem company={partnerCompany} />
-                  </div>
-                  <div className="flex flex-col leading-tight pr-1 min-w-0">
-                    <span className="text-[10px] font-extrabold text-white/90 uppercase tracking-wider whitespace-nowrap">
-                      บริษัทคู่ค้าที่เลือก
-                    </span>
-                    <span className="text-sm font-black text-white drop-shadow-xs mt-0.5 truncate">
-                      {partnerCompany.name}
-                    </span>
-                  </div>
+                  <CompanyEmblem company={partnerCompany} large />
                 </div>
               )}
 
@@ -922,49 +886,6 @@ export default function JobSearch() {
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
                     เลขที่ Jop / คำค้น: "{appliedKeyword}"
                   </span>
-                )}
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto">
-                {/* Quick Jop Lookup Bar right inside table */}
-                <div className="relative flex items-center w-full sm:w-auto">
-                  <ScanBarcode size={15} className="absolute left-3 text-indigo-500 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={inputKeyword}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setInputKeyword(val);
-                      setAppliedKeyword(val.trim());
-                      setHasSearched(Boolean(val.trim()));
-                    }}
-                    placeholder="กรองเลขที่ Jop ด่วน..."
-                    className="pl-8 pr-7 py-2 sm:py-1.5 w-full sm:w-56 rounded-xl border border-indigo-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white text-[16px] sm:text-xs font-bold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
-                  />
-                  {inputKeyword && (
-                    <button
-                      type="button"
-                      onClick={handleClearSearch}
-                      className="absolute right-2.5 text-slate-400 hover:text-rose-500 cursor-pointer border-0 bg-transparent p-0"
-                      title="ล้าง"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-
-                {partnerCompany && !isAdmin_2 && (
-                  <button
-                    type="button"
-                    onClick={() => setOnlyMyCompany((v) => !v)}
-                    className={`w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all text-center ${
-                      onlyMyCompany
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-                    }`}
-                  >
-                    {onlyMyCompany ? `เฉพาะ: ${partnerCompany.name}` : 'แสดงทุกบริษัท'}
-                  </button>
                 )}
               </div>
             </div>
@@ -1313,22 +1234,20 @@ export default function JobSearch() {
                     </p>
                   </div>
                 </div>
-                <div className="relative z-10 flex items-center gap-2 shrink-0">
+                <div className="relative z-10 flex items-center gap-2 shrink-0 self-start">
                   <button
                     type="button"
-                    disabled={exportingPdf}
-                    onClick={handleExportEvidencePdf}
-                    title="Export PDF หลักฐานงานซ่อม"
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-400 hover:brightness-105 text-slate-950 text-xs font-black cursor-pointer border border-amber-200 shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
+                    onClick={() => setShowEvidencePreview(true)}
+                    className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-400 hover:brightness-105 text-[#0b2545] text-[11px] sm:text-sm font-black border-2 border-amber-200 shadow-[0_6px_18px_-4px_rgba(251,191,36,0.55)] cursor-pointer transition-all active:scale-[0.98] whitespace-nowrap"
                   >
-                    {exportingPdf ? <Loader2 size={15} className="animate-spin shrink-0" /> : <FileDown size={15} className="shrink-0" />}
-                    <span className="hidden sm:inline">{exportingPdf ? 'กำลังสร้าง PDF...' : 'Export PDF'}</span>
-                    <span className="sm:hidden">PDF</span>
+                    <Eye size={15} className="shrink-0" />
+                    <span className="sm:hidden">Preview</span>
+                    <span className="hidden sm:inline">Preview เอกสารราชการ</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedJob(null)}
-                    className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer border border-white/25 shrink-0"
+                    className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer border border-white/25 shrink-0 transition-colors"
                     aria-label="ปิดหน้าต่าง"
                   >
                     <X size={18} />
@@ -1461,7 +1380,8 @@ export default function JobSearch() {
                               key: 'accept' as const,
                               ref: acceptPhotoBoxRef,
                               fileRef: acceptFileInputRef,
-                              title: 'รูปถ่ายตอนรับเคส',
+                              title: 'รูปรับเคส',
+                              fullTitle: 'รูปถ่ายตอนรับเคส',
                               badgeText: '1. รับเคส',
                               photo: acceptPhotoInput,
                               filterLabel: acceptPhotoFilter,
@@ -1481,7 +1401,8 @@ export default function JobSearch() {
                               key: 'complete' as const,
                               ref: completePhotoBoxRef,
                               fileRef: completeFileInputRef,
-                              title: 'รูปถ่ายตอนส่งคืนจบงาน',
+                              title: 'รูปส่งคืน',
+                              fullTitle: 'รูปถ่ายตอนส่งคืนจบงาน',
                               badgeText: '2. ส่งคืนจบงาน',
                               photo: completePhotoInput,
                               filterLabel: completePhotoFilter,
@@ -1502,7 +1423,7 @@ export default function JobSearch() {
                           <div
                             key={slot.key}
                             ref={slot.ref}
-                            className={`p-2.5 sm:p-3 rounded-2xl border-2 shadow-xs flex flex-col justify-between gap-2 min-w-0 transition-all ${
+                            className={`p-2 sm:p-2.5 rounded-2xl border-2 shadow-xs flex flex-col justify-between gap-1.5 min-w-0 transition-all ${
                               slot.hasError
                                 ? 'border-rose-500 bg-rose-50/90 dark:bg-rose-950/40 ring-2 ring-rose-500/30 animate-pulse'
                                 : slot.borderIdle
@@ -1516,16 +1437,16 @@ export default function JobSearch() {
                               className="hidden"
                             />
 
-                            <div className="flex flex-wrap items-center justify-between gap-1">
+                            <div className="flex items-center justify-between gap-1">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className={`w-6 h-6 rounded-lg flex items-center justify-center shadow-xs shrink-0 ${slot.iconBg}`}>
-                                  <Camera size={12} />
+                                <span className={`w-5 h-5 rounded-md flex items-center justify-center shadow-xs shrink-0 ${slot.iconBg}`}>
+                                  <Camera size={11} />
                                 </span>
-                                <span className={`text-[11px] sm:text-xs font-black ${slot.titleColor}`}>
+                                <span className={`text-[11px] font-black truncate ${slot.titleColor}`} title={slot.fullTitle}>
                                   {slot.title} <span className="text-rose-600">*</span>
                                 </span>
                               </div>
-                              <span className={`px-2 py-0.5 rounded-full border text-[9.5px] font-black shadow-2xs whitespace-nowrap ${slot.pillColor}`}>
+                              <span className={`px-1.5 py-0.5 rounded-full border text-[9px] font-black shadow-2xs whitespace-nowrap shrink-0 ${slot.pillColor}`}>
                                 * บังคับ *
                               </span>
                             </div>
@@ -1537,31 +1458,31 @@ export default function JobSearch() {
                                     setLightboxState({
                                       target: slot.key,
                                       imageUrl: slot.photo,
-                                      title: `${slot.title} (#${selectedJob.jobNumber})`,
+                                      title: `${slot.fullTitle} (#${selectedJob.jobNumber})`,
                                       filterLabel: slot.filterLabel,
                                     })
                                   }
-                                  className="group relative h-28 sm:h-32 w-full rounded-xl overflow-hidden border border-slate-300/80 dark:border-slate-700 bg-slate-950 cursor-pointer shadow-xs"
+                                  className="group relative h-20 sm:h-24 w-full rounded-xl overflow-hidden border border-slate-300/80 dark:border-slate-700 bg-slate-950 cursor-pointer shadow-xs"
                                 >
                                   <img
                                     src={slot.photo}
-                                    alt={slot.title}
+                                    alt={slot.fullTitle}
                                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
                                   />
                                   <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent pointer-events-none" />
                                   {slot.filterLabel && (
-                                    <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 border border-amber-300/60 text-[9.5px] font-extrabold text-amber-200">
+                                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/70 border border-amber-300/60 text-[9px] font-extrabold text-amber-200">
                                       <Sparkles size={9} className="text-amber-300" />
                                       {slot.filterLabel}
                                     </span>
                                   )}
-                                  <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-black/60 text-white flex items-center justify-center border border-white/25">
-                                    <ZoomIn size={12} />
+                                  <span className="absolute top-1 right-1 w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center border border-white/25">
+                                    <ZoomIn size={11} />
                                   </span>
                                 </div>
 
                                 {!isSelectedJobLocked ? (
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex items-center gap-1">
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -1571,45 +1492,34 @@ export default function JobSearch() {
                                           initialImage: slot.photo,
                                         })
                                       }
-                                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 text-amber-200 text-[11px] font-black border border-amber-300/50 cursor-pointer transition-all"
+                                      className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 text-amber-200 text-[10.5px] font-black border border-amber-300/50 cursor-pointer transition-all whitespace-nowrap"
                                     >
-                                      <Sparkles size={12} className="text-amber-300" />
-                                      <span>ใส่ฟิลเตอร์ / เปลี่ยน</span>
+                                      <Sparkles size={11} className="text-amber-300 shrink-0" />
+                                      <span>ฟิลเตอร์ / หมุน</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={slot.onClear}
                                       title="ลบรูปภาพ"
-                                      className="p-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/70 cursor-pointer"
+                                      className="p-1 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/70 cursor-pointer shrink-0"
                                     >
-                                      <Trash2 size={13} />
+                                      <Trash2 size={12} />
                                     </button>
                                   </div>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => triggerSecurityLockAlert(selectedJob)}
-                                    className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-100/80 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10.5px] font-black border border-rose-300/70 cursor-not-allowed"
-                                  >
-                                    <Lock size={11} />
-                                    <span>ล็อกภาพถ่ายหลักฐานแล้ว</span>
-                                  </button>
+                                  <div className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-rose-100/80 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10px] font-black border border-rose-300/70 select-none whitespace-nowrap">
+                                    <Lock size={10} />
+                                    <span>ล็อกภาพหลักฐาน</span>
+                                  </div>
                                 )}
                               </div>
                             ) : isSelectedJobLocked ? (
-                              <button
-                                type="button"
-                                onClick={() => triggerSecurityLockAlert(selectedJob)}
-                                className="h-24 rounded-xl border-2 border-dashed border-rose-300/80 dark:border-rose-700/60 bg-rose-50/60 dark:bg-rose-950/25 flex flex-col items-center justify-center gap-1 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold cursor-not-allowed"
-                              >
-                                <Lock size={16} />
-                                <span>ไม่มีภาพถ่าย • ล็อกข้อมูลแล้ว</span>
-                              </button>
+                              <div className="py-2.5 px-2 rounded-xl border border-dashed border-rose-300/80 dark:border-rose-700/60 bg-rose-50/60 dark:bg-rose-950/25 flex items-center justify-center gap-1.5 text-rose-700 dark:text-rose-300 text-[10.5px] font-extrabold select-none">
+                                <Lock size={13} className="shrink-0" />
+                                <span>ไม่มีรูป • ล็อกแล้ว</span>
+                              </div>
                             ) : (
-                              <div className="rounded-xl border-2 border-dashed border-slate-300/90 dark:border-slate-700 bg-white/75 dark:bg-slate-900/60 p-2.5 flex flex-col items-center justify-center gap-2 min-h-[104px]">
-                                <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 text-center">
-                                  ถ่ายภาพสดหรือเลือกรูปพร้อมแต่งฟิลเตอร์
-                                </div>
+                              <div className="rounded-xl border border-dashed border-slate-300/90 dark:border-slate-700 bg-white/75 dark:bg-slate-900/60 p-1.5">
                                 <div className="grid grid-cols-2 gap-1.5 w-full">
                                   <button
                                     type="button"
@@ -1619,17 +1529,17 @@ export default function JobSearch() {
                                         initialMode: 'camera',
                                       })
                                     }
-                                    className={`inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-gradient-to-r text-[11px] font-black border shadow-xs cursor-pointer active:scale-[0.97] transition-all ${slot.btnCamCls}`}
+                                    className={`inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-gradient-to-r text-[11px] font-black border shadow-xs cursor-pointer active:scale-[0.97] transition-all whitespace-nowrap ${slot.btnCamCls}`}
                                   >
-                                    <Camera size={13} />
+                                    <Camera size={12} className="shrink-0" />
                                     <span>ถ่ายรูป</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => slot.fileRef.current?.click()}
-                                    className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-[11px] font-black border border-slate-300 dark:border-slate-600 shadow-2xs cursor-pointer active:scale-[0.97] transition-all"
+                                    className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-[11px] font-black border border-slate-300 dark:border-slate-600 shadow-2xs cursor-pointer active:scale-[0.97] transition-all whitespace-nowrap"
                                   >
-                                    <ImagePlus size={13} className="text-indigo-600 dark:text-indigo-400" />
+                                    <ImagePlus size={12} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
                                     <span>เลือกรูป</span>
                                   </button>
                                 </div>
@@ -1804,20 +1714,11 @@ export default function JobSearch() {
                                   value={operatorInput}
                                   readOnly={isSelectedJobLocked}
                                   aria-readonly={isSelectedJobLocked}
-                                  onClick={() => {
-                                    if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
-                                  }}
                                   onFocus={(e) => {
-                                    if (isSelectedJobLocked) {
-                                      e.currentTarget.blur();
-                                      triggerSecurityLockAlert(selectedJob);
-                                    }
+                                    if (isSelectedJobLocked) e.currentTarget.blur();
                                   }}
                                   onChange={(e) => {
-                                    if (isSelectedJobLocked) {
-                                      triggerSecurityLockAlert(selectedJob);
-                                      return;
-                                    }
+                                    if (isSelectedJobLocked) return;
                                     setOperatorInput(e.target.value);
                                     if (operatorError && e.target.value.trim()) {
                                       setOperatorError(false);
@@ -1847,20 +1748,11 @@ export default function JobSearch() {
                                   value={returnerInput}
                                   readOnly={isSelectedJobLocked}
                                   aria-readonly={isSelectedJobLocked}
-                                  onClick={() => {
-                                    if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
-                                  }}
                                   onFocus={(e) => {
-                                    if (isSelectedJobLocked) {
-                                      e.currentTarget.blur();
-                                      triggerSecurityLockAlert(selectedJob);
-                                    }
+                                    if (isSelectedJobLocked) e.currentTarget.blur();
                                   }}
                                   onChange={(e) => {
-                                    if (isSelectedJobLocked) {
-                                      triggerSecurityLockAlert(selectedJob);
-                                      return;
-                                    }
+                                    if (isSelectedJobLocked) return;
                                     setReturnerInput(e.target.value);
                                     if (returnerError && e.target.value.trim()) {
                                       setReturnerError(false);
@@ -1892,20 +1784,11 @@ export default function JobSearch() {
                                 value={noteInput}
                                 readOnly={isSelectedJobLocked}
                                 aria-readonly={isSelectedJobLocked}
-                                onClick={() => {
-                                  if (isSelectedJobLocked) triggerSecurityLockAlert(selectedJob);
-                                }}
                                 onFocus={(e) => {
-                                  if (isSelectedJobLocked) {
-                                    e.currentTarget.blur();
-                                    triggerSecurityLockAlert(selectedJob);
-                                  }
+                                  if (isSelectedJobLocked) e.currentTarget.blur();
                                 }}
                                 onChange={(e) => {
-                                  if (isSelectedJobLocked) {
-                                    triggerSecurityLockAlert(selectedJob);
-                                    return;
-                                  }
+                                  if (isSelectedJobLocked) return;
                                   setNoteInput(e.target.value);
                                   if (noteError && e.target.value.trim()) {
                                     setNoteError(false);
@@ -1937,25 +1820,19 @@ export default function JobSearch() {
 
                             {isSelectedJobLocked ? (
                               <div className="space-y-2.5">
-                                <div className="px-3.5 py-3 rounded-xl bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white border border-red-400/75 shadow-md flex items-start gap-2.5">
-                                  <ShieldAlert size={18} className="shrink-0 text-amber-300 mt-0.5 animate-pulse" />
-                                  <div className="text-xs leading-relaxed">
-                                    <div className="font-black text-amber-200 tracking-wide">
-                                      ระบบล็อกการแก้ไขข้อมูลหลังจบงานแล้ว (หากต้องการแก้ไขกรุณาติดต่อผู้ดูแลระบบ)
-                                    </div>
-                                    <div className="font-semibold text-white/95">
-                                      ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
-                                    </div>
+                                <div className="px-4 py-3 rounded-xl bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white border border-red-400/75 shadow-md flex flex-col items-center justify-center text-center gap-1">
+                                  <div className="inline-flex items-center justify-center gap-1.5 text-xs font-black text-amber-200 tracking-wide leading-snug">
+                                    <ShieldAlert size={17} className="shrink-0 text-amber-300 animate-pulse" />
+                                    <span>ระบบล็อกการแก้ไขข้อมูลหลังจบงานแล้ว (หากต้องการแก้ไขกรุณาติดต่อผู้ดูแลระบบ)</span>
+                                  </div>
+                                  <div className="text-xs font-semibold text-white/95 leading-relaxed">
+                                    ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => triggerSecurityLockAlert(selectedJob)}
-                                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 hover:brightness-110 text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] active:scale-[0.98] transition-all cursor-not-allowed"
-                                >
+                                <div className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] select-none">
                                   <Lock size={17} className="text-amber-300 shrink-0" />
                                   <span>ข้อมูลอยู่ในสถานะจบงานแล้ว</span>
-                                </button>
+                                </div>
                               </div>
                             ) : (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
@@ -1989,19 +1866,6 @@ export default function JobSearch() {
                 {/* Actions */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-700">
                   <div className="flex flex-wrap items-center gap-2 ml-auto w-full sm:w-auto justify-end">
-                    <button
-                      type="button"
-                      disabled={exportingPdf}
-                      onClick={handleExportEvidencePdf}
-                      className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0b2545] via-[#123868] to-[#0b3d2e] hover:brightness-110 text-white text-xs sm:text-sm font-black border border-amber-300/75 shadow-[0_8px_20px_-6px_rgba(11,37,69,0.5)] cursor-pointer transition-all disabled:opacity-60 active:scale-[0.98]"
-                    >
-                      {exportingPdf ? (
-                        <Loader2 size={15} className="animate-spin text-amber-300 shrink-0" />
-                      ) : (
-                        <FileDown size={15} className="text-amber-300 shrink-0" />
-                      )}
-                      <span>{exportingPdf ? 'กำลังสร้างไฟล์ PDF...' : 'Export PDF หลักฐานงานซ่อม'}</span>
-                    </button>
                     {selectedJob.source === 'firebase' && selectedJob.firebaseNode !== 'partner_repair_cases' && (
                       <Link
                         to={`/repair/view/${selectedJob.id}`}
@@ -2055,6 +1919,23 @@ export default function JobSearch() {
         document.body
       )}
 
+      {/* Official Government Document Preview Modal */}
+      {selectedJob && showEvidencePreview && (
+        <JobEvidencePreviewModal
+          isOpen={showEvidencePreview}
+          onClose={() => setShowEvidencePreview(false)}
+          onDownloadPdf={handleExportEvidencePdf}
+          downloadingPdf={exportingPdf}
+          job={selectedJob}
+          operatorOverride={operatorInput}
+          returnerOverride={returnerInput}
+          noteOverride={noteInput}
+          acceptPhotoOverride={acceptPhotoInput}
+          completePhotoOverride={completePhotoInput}
+          companyFallbackName={partnerCompany?.name}
+        />
+      )}
+
       {/* Premium Live Camera & Filter Studio Modal */}
       {selectedJob && photoStudioState && (
         <PremiumPhotoStudioModal
@@ -2101,119 +1982,6 @@ export default function JobSearch() {
             });
           }}
         />
-      )}
-
-      {/* Terrifying Hospital Security Lockout Alert Modal (Non-Admin Editing Completed Job) */}
-      {securityLockAlert && typeof document !== 'undefined' && createPortal(
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[2500] flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-          }}
-          onClick={() => setSecurityLockAlert(null)}
-        >
-          <style>{`
-            @keyframes nkpSecurityShake {
-              0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-              12% { transform: translate3d(-10px, 0, 0) rotate(-1.2deg) scale(1.02); }
-              24% { transform: translate3d(10px, 0, 0) rotate(1.2deg) scale(1.02); }
-              36% { transform: translate3d(-8px, 0, 0) rotate(-0.8deg) scale(1.01); }
-              48% { transform: translate3d(8px, 0, 0) rotate(0.8deg) scale(1.01); }
-              64% { transform: translate3d(-5px, 0, 0) rotate(-0.4deg); }
-              80% { transform: translate3d(4px, 0, 0) rotate(0.4deg); }
-            }
-            @keyframes nkpSirenGlow {
-              0%, 100% { box-shadow: 0 0 36px rgba(220, 38, 38, 0.72), 0 0 80px rgba(153, 27, 27, 0.55); }
-              50% { box-shadow: 0 0 60px rgba(239, 68, 68, 0.98), 0 0 120px rgba(220, 38, 38, 0.78); }
-            }
-          `}</style>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.28),transparent_68%)] animate-pulse"
-          />
-
-          <div
-            key={securityLockAlert.seq}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              animation: 'nkpSecurityShake 0.55s cubic-bezier(.36,.07,.19,.97) both, nkpSirenGlow 1.1s ease-in-out infinite',
-            }}
-            className="relative w-full max-w-md rounded-[28px] overflow-hidden bg-gradient-to-b from-[#21050b] via-[#130306] to-[#080103] border-2 border-red-500/85 text-white max-h-[92dvh] flex flex-col shadow-[0_24px_60px_-12px_rgba(220,38,38,0.65)]"
-          >
-            {/* Subtle Inner Top Crimson Glow */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-red-600/20 to-transparent"
-            />
-
-            {/* Subtle Centered Hospital Logo Watermark */}
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.06] select-none">
-              <img
-                src="/โลโก้ ร.พ.png"
-                alt=""
-                className="w-56 object-contain"
-              />
-            </div>
-
-            <div className="relative z-10 overflow-y-auto px-5 py-6 sm:p-7 flex flex-col items-center justify-center gap-5 text-center">
-              {/* Centered Official Hospital Logo + Flashing Red Security Beacon */}
-              <div className="relative mx-auto w-28 h-28 flex items-center justify-center shrink-0">
-                <span className="absolute inset-0 rounded-full bg-red-600/40 animate-ping" />
-                <span className="absolute inset-2 rounded-full bg-red-500/35 animate-pulse" />
-                <div className="relative w-[88px] h-[88px] rounded-2xl bg-white p-2 border-2 border-amber-300/90 shadow-[0_0_34px_rgba(239,68,68,0.85)] flex items-center justify-center">
-                  <img
-                    src="/โลโก้ ร.พ.png"
-                    alt="ตราโรงพยาบาลนครพิงค์"
-                    className="w-full h-full object-contain"
-                  />
-                  <span className="absolute -bottom-2.5 -right-2.5 w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-rose-700 text-amber-300 border-2 border-white flex items-center justify-center shadow-lg">
-                    <Lock size={15} strokeWidth={2.75} />
-                  </span>
-                </div>
-              </div>
-
-              {/* Compact Luxury Record Info Card */}
-              <div className="w-full rounded-2xl bg-gradient-to-b from-white/[0.08] to-white/[0.03] border border-red-400/45 px-4 py-3.5 text-xs space-y-2 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-red-100 font-bold">
-                  <span>
-                    เลขที่ Jop:{' '}
-                    <strong className="text-white font-mono text-sm tracking-wide">
-                      #{securityLockAlert.jobNumber}
-                    </strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-600/45 border border-red-400/65 text-[10px] font-black text-red-100 shadow-2xs">
-                    <Lock size={10} className="text-amber-300 shrink-0" />
-                    สถานะ: จบงาน &amp; ล็อกถาวร
-                  </span>
-                </div>
-                <div className="text-slate-300 font-semibold truncate">
-                  อุปกรณ์: <span className="text-white font-bold">{securityLockAlert.equipmentName}</span>
-                </div>
-                <div className="pt-2 mt-1 border-t border-red-400/25 flex items-center justify-center gap-1.5 text-amber-300 font-extrabold text-xs">
-                  <ShieldAlert size={14} className="text-red-400 shrink-0" />
-                  <span>เลข Jop นี้ได้จบงานไปแล้วไม่สามารถแก้ไขได้ !</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSecurityLockAlert(null)}
-                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:brightness-110 active:scale-[0.98] text-white border border-red-300/75 shadow-[0_12px_28px_-6px_rgba(220,38,38,0.78)] cursor-pointer transition-all"
-              >
-                <span className="block text-sm sm:text-base font-black leading-tight">
-                  รับทราบและปิดหน้าต่างแจ้งเตือน
-                </span>
-                <span className="block text-[11px] sm:text-xs font-bold text-amber-200/95 mt-0.5">
-                  (ดูข้อมูลรายละเอียดงาน)
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
       )}
 
       {/* Admin API Settings Modal */}

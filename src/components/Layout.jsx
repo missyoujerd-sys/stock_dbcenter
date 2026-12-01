@@ -262,8 +262,8 @@ export default function Layout({ children }) {
                       }}
                       className="rounded-2xl p-3 text-white border border-amber-300/60 flex flex-col items-center text-center relative overflow-hidden"
                     >
-                      <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-lg flex items-center justify-center border-2 border-white/90 p-0">
-                        <CompanyEmblem company={partnerCompany} />
+                      <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-xl flex items-center justify-center border-2 border-white/95 p-0">
+                        <CompanyEmblem company={partnerCompany} large />
                       </div>
                       <div className="text-[10px] font-bold text-white/90 uppercase tracking-wider mt-2">
                         บริษัทคู่ค้าที่เลือก
