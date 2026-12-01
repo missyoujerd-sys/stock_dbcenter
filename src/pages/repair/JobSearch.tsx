@@ -164,6 +164,7 @@ export default function JobSearch() {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [showEvidencePreview, setShowEvidencePreview] = useState(false);
   const pdfSheetRef = useRef<HTMLDivElement>(null);
+  const loadSeqRef = useRef(0);
 
   const isJobCompletedLocked = useCallback(
     (job: JobRecord | null | undefined) =>
@@ -235,33 +236,58 @@ export default function JobSearch() {
   }, [apiConfig.mode, apiConfig.apiUrl, firebaseJobs, externalJobs]);
 
   const loadJobs = useCallback(async (cfg?: JobApiConfig, queryText = '', mode: JobFilterMode = 'all') => {
+    const reqId = ++loadSeqRef.current;
     setLoading(true);
+    setApiError(null);
     try {
       const activeCfg = cfg || (await JobSearchService.getApiConfig());
+      if (reqId !== loadSeqRef.current) return [];
       setApiConfig(activeCfg);
       setDraftApiConfig(activeCfg);
 
-      if ((activeCfg.mode === 'api' || activeCfg.mode === 'hybrid') && activeCfg.apiUrl?.trim()) {
-        try {
-          const ext = await JobSearchService.fetchExternalJobs(activeCfg, queryText, mode);
-          setExternalJobs(ext);
-          setApiError(null);
-        } catch (err: any) {
-          setApiError(err?.message || 'เชื่อมต่อ API ภายนอกไม่สำเร็จ');
+      let nextError: string | null = null;
+      const useFirebase = activeCfg.mode === 'firebase' || activeCfg.mode === 'hybrid';
+      const useExternalApi =
+        (activeCfg.mode === 'api' || activeCfg.mode === 'hybrid') && Boolean(activeCfg.apiUrl?.trim());
+
+      const [fbResult, extResult] = await Promise.allSettled([
+        useFirebase ? JobSearchService.fetchFirebaseJobs() : Promise.resolve(null),
+        useExternalApi ? JobSearchService.fetchExternalJobs(activeCfg, queryText, mode) : Promise.resolve(null),
+      ]);
+
+      if (reqId !== loadSeqRef.current) return [];
+
+      if (useFirebase) {
+        if (fbResult.status === 'fulfilled' && fbResult.value !== null) {
+          setFirebaseJobs(fbResult.value);
+          setFirebaseConnected(true);
+        } else if (fbResult.status === 'rejected') {
+          setFirebaseConnected(false);
+          nextError = fbResult.reason?.message || 'เชื่อมต่อ Firebase Realtime ไม่สำเร็จ';
+        }
+      }
+
+      if (useExternalApi) {
+        if (extResult.status === 'fulfilled' && extResult.value !== null) {
+          setExternalJobs(extResult.value);
+        } else if (extResult.status === 'rejected') {
+          nextError = extResult.reason?.message || 'เชื่อมต่อ API ภายนอกไม่สำเร็จ';
         }
       } else {
         setExternalJobs([]);
-        setApiError(null);
       }
 
-      if (activeCfg.mode === 'api') {
-        setLoading(false);
-      }
+      setApiError(nextError);
       return [];
     } catch (err: any) {
-      setApiError(err?.message || 'ไม่สามารถโหลดข้อมูลได้');
-      setLoading(false);
+      if (reqId === loadSeqRef.current) {
+        setApiError(err?.message || 'ไม่สามารถโหลดข้อมูลได้');
+      }
       return [];
+    } finally {
+      if (reqId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -690,14 +716,19 @@ export default function JobSearch() {
               </div>
             </div>
 
-            {/* Right-Aligned Enlarged Partner Company Logo + Live Sync & Controls */}
+            {/* Right-Aligned Enlarged Partner Company Logo + Name Pill + Live Sync & Controls */}
             <div className="relative z-10 w-full lg:w-auto flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3.5 shrink-0 lg:ml-auto">
               {partnerCompany && (
                 <div
                   title={partnerCompany.name}
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 shrink-0 flex items-center justify-center p-0"
+                  className="flex flex-col items-center justify-center gap-1.5 shrink-0"
                 >
-                  <CompanyEmblem company={partnerCompany} large />
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10">
+                    <CompanyEmblem company={partnerCompany} size="md" />
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-300/80 text-[#fef08a] text-[11px] sm:text-xs font-black tracking-wide leading-tight text-center max-w-[200px] sm:max-w-[240px] truncate shadow-md">
+                    {partnerCompany.name}
+                  </span>
                 </div>
               )}
 
@@ -714,9 +745,11 @@ export default function JobSearch() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => loadJobs(apiConfig, appliedKeyword, filterMode)}
-                    className="flex items-center justify-center p-2.5 rounded-xl text-xs font-bold bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer border border-white/20 shrink-0"
-                    title="รีเฟรชข้อมูล"
+                    className="flex items-center justify-center p-2.5 rounded-xl text-xs font-bold bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-65 disabled:cursor-wait border border-white/20 shrink-0"
+                    title={loading ? 'กำลังซิงค์ข้อมูล...' : 'รีเฟรชข้อมูล'}
+                    aria-busy={loading}
                   >
                     <RefreshCw size={16} className={loading ? 'animate-spin text-amber-300' : ''} />
                   </button>
@@ -888,6 +921,21 @@ export default function JobSearch() {
                   </span>
                 )}
               </div>
+
+              {partnerCompany && !isAdmin_2 && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyMyCompany((v) => !v)}
+                  className={`inline-flex items-center justify-center gap-1.5 w-full md:w-auto md:ml-auto px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all shrink-0 ${
+                    onlyMyCompany
+                      ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  <Building2 size={14} className="shrink-0" />
+                  <span>{onlyMyCompany ? `เฉพาะ: ${partnerCompany.name}` : 'แสดงทุกบริษัท'}</span>
+                </button>
+              )}
             </div>
 
             {/* KPI Status Filter Pills */}
@@ -1030,7 +1078,7 @@ export default function JobSearch() {
                           )}
                           <span>
                             {isJobCompletedLocked(job)
-                              ? 'ดูข้อมูลรายละเอียด (ล็อกจบงานแล้ว)'
+                              ? 'ดูข้อมูล (จบงาน)'
                               : bucket === 'completed'
                               ? 'ดู/แก้ไขรายละเอียด'
                               : 'แจ้งรายละเอียด / จบงาน'}
@@ -1166,7 +1214,7 @@ export default function JobSearch() {
                             )}
                             <span>
                               {isJobCompletedLocked(job)
-                                ? 'ดูข้อมูลรายละเอียด (ล็อกจบงานแล้ว)'
+                                ? 'ดูข้อมูล (จบงาน)'
                                 : bucket === 'completed'
                                 ? 'ดู/แก้ไขรายละเอียด'
                                 : 'แจ้งรายละเอียด / จบงาน'}

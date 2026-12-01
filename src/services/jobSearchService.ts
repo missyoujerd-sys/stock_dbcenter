@@ -426,10 +426,30 @@ function getTodayLocalIso(): string {
   return local.toISOString().split('T')[0];
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(timeoutMessage)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export const JobSearchService = {
   async getApiConfig(): Promise<JobApiConfig> {
     try {
-      const snap = await get(ref(db, API_CONFIG_PATH));
+      const snap = await withTimeout(
+        get(ref(db, API_CONFIG_PATH)),
+        8000,
+        'โหลดการตั้งค่า API จาก Firebase หมดเวลา'
+      );
       if (snap.exists()) {
         return { ...DEFAULT_JOB_API_CONFIG, ...snap.val() };
       }
@@ -483,6 +503,30 @@ export const JobSearchService = {
     return Object.entries(data)
       .filter(([, val]) => val && typeof val === 'object')
       .map(([key, val]) => normalizePartnerRepairCase(val as Record<string, any>, key));
+  },
+
+  async fetchFirebaseJobs(timeoutMs = 10000): Promise<JobRecord[]> {
+    const [partnerRes, repairsRes] = await Promise.allSettled([
+      withTimeout(
+        this.fetchPartnerRepairCases(),
+        timeoutMs,
+        'ซิงค์ข้อมูลจาก Firebase (partner_repair_cases) หมดเวลา'
+      ),
+      withTimeout(
+        RepairService.getRepairs(),
+        timeoutMs,
+        'ซิงค์ข้อมูลจาก Firebase (repairs) หมดเวลา'
+      ),
+    ]);
+
+    if (partnerRes.status === 'rejected' && repairsRes.status === 'rejected') {
+      throw partnerRes.reason || repairsRes.reason || new Error('เชื่อมต่อ Firebase Realtime ไม่สำเร็จ');
+    }
+
+    const partnerJobs = partnerRes.status === 'fulfilled' ? partnerRes.value : [];
+    const repairJobs =
+      repairsRes.status === 'fulfilled' ? repairsRes.value.map(normalizeFirebaseRepair) : [];
+    return sortJobsDesc([...partnerJobs, ...repairJobs]);
   },
 
   subscribeFirebaseJobs(
@@ -554,12 +598,13 @@ export const JobSearchService = {
     let apiError: string | null = null;
 
     if (activeConfig.mode === 'firebase' || activeConfig.mode === 'hybrid') {
-      const [partnerJobs, repairs] = await Promise.all([
-        this.fetchPartnerRepairCases().catch(() => []),
-        RepairService.getRepairs().catch(() => []),
-      ]);
-      jobs.push(...partnerJobs, ...repairs.map(normalizeFirebaseRepair));
-      sourcesUsed.push('firebase');
+      try {
+        const firebaseJobs = await this.fetchFirebaseJobs();
+        jobs.push(...firebaseJobs);
+        sourcesUsed.push('firebase');
+      } catch (err: any) {
+        apiError = err?.message || 'เชื่อมต่อ Firebase Realtime ไม่สำเร็จ';
+      }
     }
 
     if ((activeConfig.mode === 'api' || activeConfig.mode === 'hybrid') && activeConfig.apiUrl?.trim()) {

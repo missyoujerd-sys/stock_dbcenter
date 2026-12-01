@@ -30,7 +30,7 @@ import {
 import emblemSvg from "../assets/emblem.svg";
 import ThemeToggle from "./ThemeToggle";
 import PartnerCompanyModal from "./PartnerCompanyModal";
-import CompanyEmblem from "./CompanyEmblem";
+import PartnerSwitcherMenu from "./PartnerSwitcherMenu";
 
 
 export default function Layout({ children }) {
@@ -253,34 +253,6 @@ export default function Layout({ children }) {
                   <span className="text-[15.5px] font-black tracking-wide">โรงพยาบาลนครพิงค์</span>
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]" />
                 </div>
-                {partnerCompany && (
-                  <div className="mt-4 w-full px-1">
-                    <div
-                      style={{
-                        background: partnerCompany.gradient,
-                        boxShadow: `0 12px 24px -10px ${partnerCompany.shadow}`,
-                      }}
-                      className="rounded-2xl p-3 text-white border border-amber-300/60 flex flex-col items-center text-center relative overflow-hidden"
-                    >
-                      <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-xl flex items-center justify-center border-2 border-white/95 p-0">
-                        <CompanyEmblem company={partnerCompany} large />
-                      </div>
-                      <div className="text-[10px] font-bold text-white/90 uppercase tracking-wider mt-2">
-                        บริษัทคู่ค้าที่เลือก
-                      </div>
-                      <div className="text-[13.5px] font-black text-white mt-0.5 leading-snug drop-shadow-xs">
-                        {partnerCompany.name}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowPartnerPicker(true)}
-                        className="mt-2.5 px-3 py-1 rounded-xl bg-white/95 text-[#0b2545] text-[11px] font-extrabold hover:bg-amber-200 transition-colors cursor-pointer border-0 shadow-xs"
-                      >
-                        เปลี่ยนบริษัท
-                      </button>
-                    </div>
-                  </div>
-                )}
                 <div className="mt-5 h-[2px] w-40 bg-gradient-to-r from-transparent via-amber-400/75 to-transparent" />
               </div>
             )}
@@ -674,7 +646,14 @@ export default function Layout({ children }) {
           </div>
         </div>
         ) : (
-          <div className="hidden lg:flex fixed top-4 right-5 z-40 items-center gap-2">
+          <div className="hidden lg:flex w-full max-w-[1720px] mx-auto px-6 xl:px-10 pt-4 pb-1 items-center justify-end gap-2.5 shrink-0">
+            {currentUser && partnerCompany && (
+              <PartnerSwitcherMenu
+                partnerCompany={partnerCompany}
+                onSelectCompany={selectPartnerCompany}
+                onOpenFullModal={() => setShowPartnerPicker(true)}
+              />
+            )}
             <ThemeToggle />
           </div>
         )}
@@ -720,17 +699,28 @@ export default function Layout({ children }) {
                </div>
             )}
             <ThemeToggle />
-            <button 
-              onClick={() => setIsMobileMenuOpen(true)}
-              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
-              aria-label="เปิดเมนู"
-            >
-              <Menu size={22} />
-            </button>
+            {!isAdmin_2 && currentUser && partnerCompany ? (
+              <PartnerSwitcherMenu
+                partnerCompany={partnerCompany}
+                onSelectCompany={selectPartnerCompany}
+                onOpenFullModal={() => setShowPartnerPicker(true)}
+                onOpenDrawer={() => setIsMobileMenuOpen(true)}
+                onLogout={handleLogout}
+                compactMobileLabel
+              />
+            ) : (
+              <button 
+                onClick={() => setIsMobileMenuOpen(true)}
+                className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                aria-label="เปิดเมนู"
+              >
+                <Menu size={22} />
+              </button>
+            )}
           </div>
         </header>
 
-        <main className={`flex-grow p-2.5 sm:p-5 lg:p-10 w-full max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'flex items-start lg:items-center justify-center' : ''}`}>
+        <main className={`flex-grow p-2.5 sm:p-5 w-full max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'lg:px-10 lg:pb-10 lg:pt-2 flex items-start justify-center' : 'lg:p-10'}`}>
 
           <div className="w-full">
             {children}
