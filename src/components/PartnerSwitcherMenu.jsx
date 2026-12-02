@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, LayoutGrid, LogOut, Menu } from 'lucide-react';
 import { PARTNER_COMPANIES } from '../data/partnerCompanies';
 import CompanyEmblem from './CompanyEmblem';
 
 /**
- * Luxury partner company dropdown selector anchored in the top-right header bar.
+ * Luxury partner company dropdown selector anchored next to its trigger button.
  */
 export default function PartnerSwitcherMenu({
   partnerCompany,
@@ -13,48 +14,115 @@ export default function PartnerSwitcherMenu({
   onOpenDrawer,
   onLogout,
   compactMobileLabel = false,
+  fullWidth = false,
+  iconOnly = false,
+  hideTriggerEmblem = false,
 }) {
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 64, left: 16, openUp: false, bottom: 0, maxH: 420 });
   const containerRef = useRef(null);
+
+  const updateMenuPosition = useCallback(() => {
+    const el = containerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const menuWidth = Math.min(350, window.innerWidth - 20);
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 260 && spaceAbove > spaceBelow;
+    const isLeftSide = rect.left + rect.width / 2 < window.innerWidth / 2;
+    const rawLeft = isLeftSide ? rect.left : rect.right - menuWidth;
+    const left = Math.max(10, Math.min(rawLeft, window.innerWidth - menuWidth - 10));
+    const maxH = Math.max(200, Math.min(480, openUp ? spaceAbove : spaceBelow));
+    setMenuPos({
+      top: rect.bottom + 8,
+      bottom: window.innerHeight - rect.top + 8,
+      left,
+      openUp,
+      maxH,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updateMenuPosition();
+  }, [open, updateMenuPosition]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const handleReposition = () => updateMenuPosition();
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open]);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open, updateMenuPosition]);
 
   if (!partnerCompany) return null;
 
   return (
-    <div ref={containerRef} className="relative inline-flex items-center">
+    <div ref={containerRef} className={`relative inline-flex items-center ${fullWidth ? 'w-full' : ''}`}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
         title={`เปลี่ยนบริษัทคู่ค้า (${partnerCompany.name})`}
-        className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-gradient-to-r from-[#0b2545] via-[#123868] to-[#0b3d2e] hover:brightness-110 text-white border border-amber-300/80 shadow-[0_6px_18px_-4px_rgba(11,37,69,0.5)] inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-all active:scale-[0.98] shrink-0"
+        className={`${
+          iconOnly
+            ? 'w-11 h-11 p-1.5 justify-center rounded-[1.1rem]'
+            : fullWidth
+            ? hideTriggerEmblem
+              ? 'w-full py-3 px-4 rounded-[1.2rem] justify-center gap-2'
+              : 'w-full py-3 px-4 rounded-[1.2rem] justify-between gap-2.5'
+            : 'h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl gap-1.5 sm:gap-2'
+        } bg-gradient-to-b from-sky-400 via-blue-600 to-[#0b2545] hover:brightness-110 text-white border border-sky-300/75 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-2.5px_5px_rgba(11,37,69,0.7),0_8px_18px_-4px_rgba(37,99,235,0.55)] inline-flex items-center cursor-pointer transition-all active:scale-[0.98] shrink-0`}
       >
-        <span className="w-7 h-7 rounded-lg overflow-hidden border border-white/85 shadow-2xs shrink-0 flex items-center justify-center p-0">
-          <CompanyEmblem company={partnerCompany} size="xs" />
-        </span>
-        <span
-          className={`text-[11px] sm:text-xs font-black tracking-wide whitespace-nowrap ${
-            compactMobileLabel ? 'max-w-[95px] sm:max-w-none truncate' : ''
-          }`}
-        >
-          เปลี่ยนบริษัท
-        </span>
-        <ChevronDown
-          size={14}
-          className={`text-amber-300 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-        />
+        {!hideTriggerEmblem || iconOnly ? (
+          <>
+            <span className={`flex items-center ${fullWidth ? 'gap-3 min-w-0' : 'gap-1.5 sm:gap-2'}`}>
+              <span className={`${fullWidth ? 'w-8 h-8' : 'w-7 h-7'} rounded-lg overflow-hidden border border-white/90 shadow-sm shrink-0 flex items-center justify-center p-0`}>
+                <CompanyEmblem company={partnerCompany} size="xs" />
+              </span>
+              {!iconOnly && (
+                <span
+                  className={`${
+                    fullWidth ? 'text-[13px]' : 'text-[11px] sm:text-xs'
+                  } font-black tracking-wide whitespace-nowrap drop-shadow-2xs ${
+                    compactMobileLabel ? 'max-w-[95px] sm:max-w-none truncate' : ''
+                  }`}
+                >
+                  เปลี่ยนบริษัทคู่ค้า
+                </span>
+              )}
+            </span>
+            {!iconOnly && (
+              <ChevronDown
+                size={fullWidth ? 16 : 14}
+                className={`text-sky-100 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+              />
+            )}
+          </>
+        ) : (
+          <span className="inline-flex items-center justify-center gap-2">
+            <span className="text-[13.5px] font-black tracking-wide whitespace-nowrap drop-shadow-2xs">
+              เปลี่ยนบริษัทคู่ค้า
+            </span>
+            <ChevronDown
+              size={16}
+              className={`text-sky-100 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+            />
+          </span>
+        )}
       </button>
 
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <>
           {/* Click-outside backdrop */}
           <div
@@ -66,7 +134,12 @@ export default function PartnerSwitcherMenu({
           <div
             role="listbox"
             aria-label="เลือกบริษัทคู่ค้า"
-            className="fixed top-[60px] lg:top-[64px] right-2.5 sm:right-5 z-[1600] w-[min(350px,calc(100vw-20px))] rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border-2 border-amber-300/80 dark:border-slate-700 shadow-[0_24px_60px_-12px_rgba(11,37,69,0.55)] animate-in fade-in zoom-in-95 duration-150"
+            style={{
+              left: `${menuPos.left}px`,
+              ...(menuPos.openUp ? { bottom: `${menuPos.bottom}px` } : { top: `${menuPos.top}px` }),
+              maxHeight: `${menuPos.maxH}px`,
+            }}
+            className="fixed z-[1600] w-[min(350px,calc(100vw-20px))] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border-2 border-amber-300/80 dark:border-slate-700 shadow-[0_24px_60px_-12px_rgba(11,37,69,0.55)] animate-in fade-in zoom-in-95 duration-150 font-['Prompt']"
           >
             {/* Header Strip */}
             <div className="bg-gradient-to-r from-[#091e3a] via-[#123868] to-[#0b3d2e] px-3.5 py-2.5 border-b-2 border-amber-400 text-white flex items-center justify-between gap-2">
@@ -104,7 +177,7 @@ export default function PartnerSwitcherMenu({
             </div>
 
             {/* Scrollable Company Options */}
-            <div className="p-2 max-h-[56dvh] overflow-y-auto space-y-1.5 bg-gradient-to-b from-slate-50/70 to-white dark:from-slate-900 dark:to-slate-950">
+            <div className="p-2 flex-1 min-h-0 overflow-y-auto space-y-1.5 bg-gradient-to-b from-slate-50/70 to-white dark:from-slate-900 dark:to-slate-950">
               {PARTNER_COMPANIES.map((company) => {
                 const isSelected = company.id === partnerCompany.id;
                 return (
@@ -190,7 +263,8 @@ export default function PartnerSwitcherMenu({
               </div>
             )}
           </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

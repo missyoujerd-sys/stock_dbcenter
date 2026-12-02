@@ -443,6 +443,38 @@ function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string)
 }
 
 export const JobSearchService = {
+  async checkFirebaseConnection(timeoutMs = 5000): Promise<boolean> {
+    return new Promise<boolean>((resolve, reject) => {
+      let settled = false;
+      let unsub: (() => void) | null = null;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (unsub) unsub();
+        reject(new Error('หมดเวลาในการตรวจสอบการเชื่อมต่อ Firebase'));
+      }, timeoutMs);
+
+      unsub = onValue(
+        ref(db, '.info/connected'),
+        (snap) => {
+          if (Boolean(snap.val()) && !settled) {
+            settled = true;
+            clearTimeout(timer);
+            if (unsub) unsub();
+            resolve(true);
+          }
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (unsub) unsub();
+          reject(err);
+        }
+      );
+    });
+  },
+
   async getApiConfig(): Promise<JobApiConfig> {
     try {
       const snap = await withTimeout(
