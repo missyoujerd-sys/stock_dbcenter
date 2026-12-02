@@ -31,6 +31,7 @@ import emblemSvg from "../assets/emblem.svg";
 import ThemeToggle from "./ThemeToggle";
 import PartnerCompanyModal from "./PartnerCompanyModal";
 import PartnerSwitcherMenu from "./PartnerSwitcherMenu";
+import CompanyEmblem from "./CompanyEmblem";
 
 
 export default function Layout({ children }) {
@@ -489,8 +490,43 @@ export default function Layout({ children }) {
         </nav>
         )}
 
+        {/* Partner Details Card (Dark Purple) + Switcher in Sidebar (above Sign Out) */}
+        {!isAdmin_2 && currentUser && partnerCompany && (
+          <div className={`mt-auto pt-3 pb-4 ${isSidebarCollapsed ? 'flex flex-col items-center gap-2.5' : 'px-1 w-full space-y-3'}`}>
+            {!isSidebarCollapsed && (
+              <div className="w-full rounded-[1.25rem] p-3.5 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#1e1b4b] border border-purple-400/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_12px_26px_-6px_rgba(59,7,100,0.55)] flex items-center gap-3.5">
+                <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-amber-300/85 shadow-[0_8px_18px_rgba(0,0,0,0.45)] shrink-0 flex items-center justify-center bg-black/30">
+                  <CompanyEmblem company={partnerCompany} size="lg" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-bold text-purple-200/85 uppercase tracking-wider leading-none mb-1">
+                    รายละเอียดคู่ค้า
+                  </div>
+                  <div className="text-[13.5px] font-black text-white leading-snug line-clamp-2 drop-shadow-2xs">
+                    {partnerCompany.name}
+                  </div>
+                  <div className="text-[10px] font-bold text-amber-300/95 truncate mt-1">
+                    {partnerCompany.shortTag} • {partnerCompany.subTag}
+                  </div>
+                </div>
+              </div>
+            )}
+            <PartnerSwitcherMenu
+              partnerCompany={partnerCompany}
+              onSelectCompany={selectPartnerCompany}
+              onOpenFullModal={() => {
+                setIsMobileMenuOpen(false);
+                setShowPartnerPicker(true);
+              }}
+              fullWidth={!isSidebarCollapsed}
+              iconOnly={isSidebarCollapsed}
+              hideTriggerEmblem={!isSidebarCollapsed}
+            />
+          </div>
+        )}
+
         {/* Elite Footer Section */}
-        <div className="mt-auto pt-6 border-t border-purple-200/50 dark:border-slate-700/50 space-y-5">
+        <div className={`${!isAdmin_2 && currentUser && partnerCompany ? '' : 'mt-auto '}pt-6 border-t border-purple-200/50 dark:border-slate-700/50 space-y-5`}>
           {currentUser && (
             <div className={`flex flex-col ${isSidebarCollapsed ? 'space-y-4 items-center' : 'space-y-5'}`}>
               {isAdmin_2 && (
@@ -647,13 +683,6 @@ export default function Layout({ children }) {
         </div>
         ) : (
           <div className="hidden lg:flex w-full max-w-[1720px] mx-auto px-6 xl:px-10 pt-4 pb-1 items-center justify-end gap-2.5 shrink-0">
-            {currentUser && partnerCompany && (
-              <PartnerSwitcherMenu
-                partnerCompany={partnerCompany}
-                onSelectCompany={selectPartnerCompany}
-                onOpenFullModal={() => setShowPartnerPicker(true)}
-              />
-            )}
             <ThemeToggle />
           </div>
         )}
