@@ -4,6 +4,75 @@
 
 const DEVICE_ID_STORAGE_KEY = 'app_device_id';
 const COMPUTER_NAME_STORAGE_KEY = 'app_computer_name';
+const THAI_SHORT_MONTHS = [
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+];
+
+/**
+ * Returns formatted access date/time in Asia/Bangkok (UTC+7) + ISO & SQL formats
+ * ready for display and direct storage into Hospital DB / Firebase RTDB.
+ */
+export function getAccessTimestampInfo(dateInput = new Date()) {
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const iso = safeDate.toISOString();
+  const timestampMs = safeDate.getTime();
+
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(safeDate);
+
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+
+    const year = map.year || String(safeDate.getFullYear());
+    const month = map.month || String(safeDate.getMonth() + 1).padStart(2, '0');
+    const day = map.day || String(safeDate.getDate()).padStart(2, '0');
+    const hour = map.hour === '24' ? '00' : (map.hour || String(safeDate.getHours()).padStart(2, '0'));
+    const minute = map.minute || String(safeDate.getMinutes()).padStart(2, '0');
+    const second = map.second || String(safeDate.getSeconds()).padStart(2, '0');
+
+    const localDate = `${year}-${month}-${day}`;
+    const localTime = `${hour}:${minute}:${second}`;
+    const sqlDateTime = `${localDate} ${localTime}`;
+    const monthIdx = Math.max(0, Math.min(11, parseInt(month, 10) - 1));
+    const beYear = parseInt(year, 10) + 543;
+    const thaiDateTime = `${parseInt(day, 10)} ${THAI_SHORT_MONTHS[monthIdx]} ${beYear} • ${localTime} น.`;
+
+    return {
+      iso,
+      timestampMs,
+      localDate,
+      localTime,
+      sqlDateTime,
+      thaiDateTime,
+    };
+  } catch {
+    const pad = (n) => String(n).padStart(2, '0');
+    const localDate = `${safeDate.getFullYear()}-${pad(safeDate.getMonth() + 1)}-${pad(safeDate.getDate())}`;
+    const localTime = `${pad(safeDate.getHours())}:${pad(safeDate.getMinutes())}:${pad(safeDate.getSeconds())}`;
+    const beYear = safeDate.getFullYear() + 543;
+    return {
+      iso,
+      timestampMs,
+      localDate,
+      localTime,
+      sqlDateTime: `${localDate} ${localTime}`,
+      thaiDateTime: `${safeDate.getDate()} ${THAI_SHORT_MONTHS[safeDate.getMonth()]} ${beYear} • ${localTime} น.`,
+    };
+  }
+}
 
 function generateUuidFallback() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

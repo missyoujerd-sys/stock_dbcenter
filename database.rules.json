@@ -13,12 +13,17 @@
         "hospital_trusted_devices": {
             ".read": "auth != null",
             ".write": "auth != null",
-            ".indexOn": ["lastLogin", "partnerId", "createdAt"]
+            ".indexOn": ["lastLogin", "lastLoginTimestamp", "lastLoginDate", "partnerId", "createdAt"]
         },
         "hospital_device_notifications": {
             ".read": "auth != null",
             ".write": "auth != null",
-            ".indexOn": ["createdAt", "read"]
+            ".indexOn": ["createdAt", "timestamp", "read"]
+        },
+        "hospital_device_access_logs": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".indexOn": ["timestamp", "accessDate", "partnerId", "deviceId"]
         },
         "users_status": {
             ".read": true,

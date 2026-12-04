@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
+  Clock,
   Laptop,
   Loader2,
   Lock,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { detectAccurateDeviceInfo, getFriendlyDeviceLabel } from '../utils/deviceHelper';
+import { detectAccurateDeviceInfo, getAccessTimestampInfo, getFriendlyDeviceLabel } from '../utils/deviceHelper';
 
 /**
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
@@ -24,6 +25,12 @@ export function DeviceVerificationGate() {
   const [detecting, setDetecting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
+
+  useEffect(() => {
+    const timer = setInterval(() => setAccessClock(getAccessTimestampInfo()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -182,6 +189,15 @@ export function DeviceVerificationGate() {
               <code className="text-[11px] font-mono text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/25">
                 {accurateInfo.deviceId.slice(0, 8)}...{accurateInfo.deviceId.slice(-4)}
               </code>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
+                <Clock size={12} className="text-sky-400" />
+                <span>วันเวลาที่เข้าใช้งาน:</span>
+              </span>
+              <span className="text-slate-100 font-extrabold text-[11.5px] text-right">
+                {accessClock.thaiDateTime}
+              </span>
             </div>
           </div>
 

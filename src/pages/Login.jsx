@@ -5,10 +5,10 @@ import { db } from '../firebase';
 import { ref, get, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, CheckCircle2, Loader2, Lock, Monitor } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Monitor } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
-import { detectAccurateDeviceInfo } from '../utils/deviceHelper';
+import { detectAccurateDeviceInfo, getAccessTimestampInfo } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 
 export default function Login() {
@@ -39,7 +39,15 @@ export default function Login() {
     const [computerNameInput, setComputerNameInput] = useState('');
     const [confirmingDevice, setConfirmingDevice] = useState(false);
     const [confirmError, setConfirmError] = useState('');
+    const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
     const autoLoginStartedRef = useRef(false);
+
+    useEffect(() => {
+        if (!autoLoginState.active) return undefined;
+        setAccessClock(getAccessTimestampInfo());
+        const timer = setInterval(() => setAccessClock(getAccessTimestampInfo()), 1000);
+        return () => clearInterval(timer);
+    }, [autoLoginState.active]);
 
     // Thai Keyboard Detection States
     const [showThaiWarning, setShowThaiWarning] = useState(false);
@@ -467,6 +475,14 @@ export default function Login() {
                                 </code>
                             </div>
                         )}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                <Clock size={12} color="#38bdf8" /> วันเวลาที่เข้าใช้งาน:
+                            </span>
+                            <span style={{ color: '#e2e8f0', fontWeight: 800, textAlign: 'right', fontSize: '0.76rem' }}>
+                                {accessClock.thaiDateTime}
+                            </span>
+                        </div>
                     </div>
 
                     {confirmError && (
