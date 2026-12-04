@@ -14,7 +14,13 @@ import {
     setStoredPartnerCompany,
     clearStoredPartnerCompany
 } from '../data/partnerCompanies';
-import { getDeviceInfo, detectAccurateDeviceInfo, isGenericDeviceLabel, saveLockedComputerName } from '../utils/deviceHelper';
+import {
+    getDeviceInfo,
+    detectAccurateDeviceInfo,
+    getAccessTimestampInfo,
+    isGenericDeviceLabel,
+    saveLockedComputerName,
+} from '../utils/deviceHelper';
 
 const AuthContext = createContext();
 
@@ -169,15 +175,25 @@ export function AuthProvider({ children }) {
                     const stampKey = `${currentUser.uid}:${deviceInfo.deviceId}`;
                     if (lastLoginStampedRef.current !== stampKey) {
                         lastLoginStampedRef.current = stampKey;
-                        const now = new Date().toISOString();
+                        const ts = getAccessTimestampInfo();
                         const activePartner = partnerRef.current;
+                        const nextLoginCount = (Number(existing.loginCount) || 0) + 1;
+                        const resolvedPartnerId = activePartner?.partnerId || existing.partnerId || '';
+                        const resolvedPartnerCompanyId = activePartner?.id || existing.partnerCompanyId || '';
+                        const resolvedPartnerName = activePartner?.name || existing.partnerName || '';
                         const lastLoginPatch = {
-                            lastLogin: now,
+                            lastLogin: ts.iso,
+                            lastLoginAt: ts.sqlDateTime,
+                            lastLoginDate: ts.localDate,
+                            lastLoginTime: ts.localTime,
+                            lastLoginThai: ts.thaiDateTime,
+                            lastLoginTimestamp: ts.timestampMs,
+                            loginCount: nextLoginCount,
                             ...(activePartner
                                 ? {
-                                    partnerId: activePartner.partnerId || existing.partnerId || '',
-                                    partnerCompanyId: activePartner.id || existing.partnerCompanyId || '',
-                                    partnerName: activePartner.name || existing.partnerName || '',
+                                    partnerId: resolvedPartnerId,
+                                    partnerCompanyId: resolvedPartnerCompanyId,
+                                    partnerName: resolvedPartnerName,
                                 }
                                 : {}),
                         };
@@ -190,6 +206,25 @@ export function AuthProvider({ children }) {
                             accountEmail: currentUser.email || existing.accountEmail || '',
                             verified: true,
                             locked: true,
+                        }).catch(() => {});
+                        // Append timestamped access log for hospital audit history
+                        push(ref(db, 'hospital_device_access_logs'), {
+                            eventType: 'auto_login',
+                            partnerId: resolvedPartnerId,
+                            partnerCompanyId: resolvedPartnerCompanyId,
+                            partnerName: resolvedPartnerName,
+                            accountEmail: currentUser.email || existing.accountEmail || '',
+                            uid: currentUser.uid,
+                            deviceId: deviceInfo.deviceId,
+                            computerName: existing.computerName || '',
+                            deviceName: existing.deviceName || deviceInfo.friendlyName || '',
+                            osName: existing.osName || deviceInfo.osName || '',
+                            accessAt: ts.sqlDateTime,
+                            accessDate: ts.localDate,
+                            accessTime: ts.localTime,
+                            accessThai: ts.thaiDateTime,
+                            accessIso: ts.iso,
+                            timestamp: ts.timestampMs,
                         }).catch(() => {});
                     }
                 } else {
@@ -229,7 +264,8 @@ export function AuthProvider({ children }) {
             // Ignore read fallback
         }
 
-        const now = new Date().toISOString();
+        const ts = getAccessTimestampInfo();
+        const now = ts.iso;
         const activePartner = companyOverride || partnerRef.current;
         const isStaffAdmin = isAdmin2Ref.current;
         const partnerId =
@@ -266,6 +302,7 @@ export function AuthProvider({ children }) {
             computerName: resolvedComputerName,
         });
 
+        const nextLoginCount = (Number(existingRecord?.loginCount) || 0) + 1;
         const recordPayload = {
             deviceId: accurateInfo.deviceId,
             partnerId,
@@ -284,9 +321,19 @@ export function AuthProvider({ children }) {
             userAgent: accurateInfo.userAgent,
             verified: true,
             locked: true,
+            loginCount: nextLoginCount,
             lastLogin: now,
+            lastLoginAt: ts.sqlDateTime,
+            lastLoginDate: ts.localDate,
+            lastLoginTime: ts.localTime,
+            lastLoginThai: ts.thaiDateTime,
+            lastLoginTimestamp: ts.timestampMs,
             createdAt: existingRecord?.createdAt || now,
+            createdAtAt: existingRecord?.createdAtAt || ts.sqlDateTime,
+            createdAtThai: existingRecord?.createdAtThai || ts.thaiDateTime,
         };
+
+        const accessLogsRef = ref(db, 'hospital_device_access_logs');
 
         await Promise.all([
             set(userDeviceRef, recordPayload),
@@ -304,8 +351,31 @@ export function AuthProvider({ children }) {
                 deviceBrand: recordPayload.deviceBrand,
                 deviceModel: recordPayload.deviceModel,
                 osName: recordPayload.osName,
+                accessAt: ts.sqlDateTime,
+                accessDate: ts.localDate,
+                accessTime: ts.localTime,
+                accessThai: ts.thaiDateTime,
                 createdAt: now,
+                timestamp: ts.timestampMs,
                 read: false,
+            }),
+            push(accessLogsRef, {
+                eventType: 'device_confirmed',
+                partnerId,
+                partnerCompanyId: activePartner?.id || '',
+                partnerName,
+                accountEmail: activeUser.email || '',
+                uid: activeUser.uid,
+                deviceId: accurateInfo.deviceId,
+                computerName: resolvedComputerName,
+                deviceName: lockedDeviceName,
+                osName: recordPayload.osName,
+                accessAt: ts.sqlDateTime,
+                accessDate: ts.localDate,
+                accessTime: ts.localTime,
+                accessThai: ts.thaiDateTime,
+                accessIso: now,
+                timestamp: ts.timestampMs,
             }),
         ]);
 
@@ -400,6 +470,31 @@ export function AuthProvider({ children }) {
         [currentUser]
     );
 
+    const subscribeDeviceAccessLogs = useCallback(
+        (onList) => {
+            if (!currentUser) return () => {};
+            const listRef = ref(db, 'hospital_device_access_logs');
+            return onValue(
+                listRef,
+                (snap) => {
+                    if (!snap.exists()) {
+                        onList([]);
+                        return;
+                    }
+                    const val = snap.val() || {};
+                    const items = Object.entries(val)
+                        .filter(([, item]) => item && typeof item === 'object')
+                        .map(([key, item]) => ({ id: key, ...item }))
+                        .sort((a, b) => (Number(b.timestamp) || new Date(b.accessIso || 0).getTime()) - (Number(a.timestamp) || new Date(a.accessIso || 0).getTime()))
+                        .slice(0, 150);
+                    onList(items);
+                },
+                () => onList([])
+            );
+        },
+        [currentUser]
+    );
+
     const markDeviceNotificationRead = useCallback(async (notifId) => {
         if (!notifId) return;
         await update(ref(db, `hospital_device_notifications/${notifId}`), { read: true }).catch(() => {});
@@ -435,6 +530,7 @@ export function AuthProvider({ children }) {
         subscribeTrustedDevices,
         subscribeHospitalDevices,
         subscribeDeviceNotifications,
+        subscribeDeviceAccessLogs,
         markDeviceNotificationRead,
         markAllDeviceNotificationsRead,
     };

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   CheckCheck,
+  Clock,
   Database,
   Laptop,
   Loader2,
@@ -58,6 +59,7 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
     deviceInfo,
     subscribeDeviceNotifications,
     subscribeHospitalDevices,
+    subscribeDeviceAccessLogs,
     markDeviceNotificationRead,
     markAllDeviceNotificationsRead,
     revokeTrustedDevice,
@@ -65,6 +67,7 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
 
   const [notifications, setNotifications] = useState([]);
   const [hospitalDevices, setHospitalDevices] = useState([]);
+  const [accessLogs, setAccessLogs] = useState([]);
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('alerts');
   const [liveToast, setLiveToast] = useState(null);
@@ -101,12 +104,17 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
       setHospitalDevices(list);
     });
 
+    const unsubLogs = subscribeDeviceAccessLogs((logs) => {
+      setAccessLogs(logs);
+    });
+
     return () => {
       unsubNotifs();
       unsubDevices();
+      unsubLogs();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
-  }, [currentUser, isAdmin_2, enableToast, subscribeDeviceNotifications, subscribeHospitalDevices]);
+  }, [currentUser, isAdmin_2, enableToast, subscribeDeviceNotifications, subscribeHospitalDevices, subscribeDeviceAccessLogs]);
 
   const unreadIds = useMemo(
     () => notifications.filter((n) => !n.read).map((n) => n.id),
@@ -247,6 +255,18 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                   <Database size={13} />
                   <span>ฐานข้อมูลอุปกรณ์ ({hospitalDevices.length})</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('logs')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                    activeTab === 'logs'
+                      ? 'bg-sky-700 text-white border-sky-700'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <Clock size={13} />
+                  <span>ประวัติเข้าใช้งาน ({accessLogs.length})</span>
+                </button>
               </div>
 
               {activeTab === 'alerts' && unreadCount > 0 && (
@@ -313,19 +333,20 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                             รุ่นอุปกรณ์: {n.deviceName}{n.osName ? ` • ${n.osName}` : ''}
                           </div>
                           <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                            UUID: <span className="font-mono">{n.deviceId?.slice(0, 8)}</span> • บันทึกเมื่อ: {formatThaiDateTime(n.createdAt)}
+                            UUID: <span className="font-mono">{n.deviceId?.slice(0, 8)}</span> • บันทึกเมื่อ: {n.accessThai || formatThaiDateTime(n.createdAt)}
                           </div>
                         </div>
                       </div>
                     );
                   })
                 )
-              ) : hospitalDevices.length === 0 ? (
-                <div className="py-12 text-center text-sm font-bold text-slate-400">
-                  ยังไม่มีข้อมูลอุปกรณ์ในฐานข้อมูลโรงพยาบาล
-                </div>
-              ) : (
-                hospitalDevices.map((dev) => {
+              ) : activeTab === 'registry' ? (
+                hospitalDevices.length === 0 ? (
+                  <div className="py-12 text-center text-sm font-bold text-slate-400">
+                    ยังไม่มีข้อมูลอุปกรณ์ในฐานข้อมูลโรงพยาบาล
+                  </div>
+                ) : (
+                  hospitalDevices.map((dev) => {
                   const isCurrent = dev.deviceId === deviceInfo?.deviceId;
                   const isMobile = /iphone|ipad|android/i.test(dev.userAgent || dev.osName || '');
                   return (
@@ -366,7 +387,8 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                           </div>
                           <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
                             UUID: <span className="font-mono">{dev.deviceId?.slice(0, 8)}</span>
-                            {' • '}ล่าสุด: {formatThaiDateTime(dev.lastLogin)}
+                            {' • '}เข้าล่าสุด: {dev.lastLoginThai || formatThaiDateTime(dev.lastLogin)}
+                            {dev.loginCount ? ` (${dev.loginCount} ครั้ง)` : ''}
                           </div>
                         </div>
                       </div>
@@ -391,6 +413,60 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                         )}
                         <span>ยกเลิกสิทธิ์</span>
                       </button>
+                    </div>
+                  );
+                })
+                )
+              ) : accessLogs.length === 0 ? (
+                <div className="py-12 text-center text-sm font-bold text-slate-400">
+                  ยังไม่มีประวัติวันเวลาการเข้าใช้งาน
+                </div>
+              ) : (
+                accessLogs.map((log) => {
+                  const isMobile = /iphone|ipad|android/i.test(`${log.osName || ''} ${log.deviceName || ''}`);
+                  const isConfirm = log.eventType === 'device_confirmed';
+                  return (
+                    <div
+                      key={log.id}
+                      className="rounded-2xl p-3.5 border bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 flex items-start gap-3"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center shrink-0">
+                        {isMobile ? <Smartphone size={18} /> : <Laptop size={18} />}
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-md bg-[#0b2545] text-amber-300 font-mono text-[10.5px] font-black">
+                            {log.partnerId || 'NKP'}
+                          </span>
+                          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                            {log.partnerName || log.accountEmail}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black ${
+                            isConfirm
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                          }`}>
+                            {isConfirm ? 'ยืนยันอุปกรณ์' : 'Auto-Login'}
+                          </span>
+                        </div>
+                        {log.computerName && (
+                          <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 break-all">
+                            ชื่อเครื่อง: {log.computerName}
+                          </div>
+                        )}
+                        <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-1.5 flex-wrap">
+                          <Clock size={12} className="shrink-0" />
+                          <span>{log.accessThai || formatThaiDateTime(log.accessIso)}</span>
+                          {log.accessAt && (
+                            <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                              ({log.accessAt})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                          {log.deviceName}{log.osName ? ` • ${log.osName}` : ''} • UUID: <span className="font-mono">{log.deviceId?.slice(0, 8)}</span>
+                        </div>
+                      </div>
                     </div>
                   );
                 })
