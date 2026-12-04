@@ -702,7 +702,7 @@ export default function JobSearch() {
   const isSelectedJobLocked = isJobCompletedLocked(selectedJob);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6 pb-6 sm:pb-8 font-['Prompt'] relative">
+    <div className="max-w-6xl w-full min-w-0 mx-auto space-y-3.5 sm:space-y-6 pb-6 sm:pb-8 font-['Prompt'] relative overflow-x-clip">
       {/* Dimensional Government Ambient Glows */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
         <div className="absolute top-[10%] left-[20%] w-[420px] h-[420px] rounded-full bg-blue-400/12 dark:bg-blue-500/10 blur-[110px]" />
@@ -753,22 +753,27 @@ export default function JobSearch() {
             </div>
 
             {/* Right-Aligned Enlarged Partner Company Logo + Name Pill + Live Sync & Controls */}
-            <div className="relative z-10 w-full lg:w-auto flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3.5 shrink-0 lg:ml-auto">
+            <div className="relative z-10 w-full lg:w-auto flex flex-col sm:flex-row sm:items-center justify-between lg:justify-end gap-2.5 sm:gap-3.5 shrink-0 lg:ml-auto">
               {partnerCompany && (
                 <div
-                  title={partnerCompany.name}
-                  className="flex flex-col items-center justify-center gap-1.5 shrink-0"
+                  title={`${partnerCompany.partnerId ? `[${partnerCompany.partnerId}] ` : ''}${partnerCompany.name}`}
+                  className="relative flex sm:flex-col items-center justify-start sm:justify-center gap-2.5 sm:gap-1.5 shrink-0 bg-slate-950/35 sm:min-w-[220px] px-3 py-2 sm:px-3.5 sm:pt-3 sm:pb-2 rounded-2xl border border-amber-300/45 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.48)] backdrop-blur-xs"
                 >
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10">
+                  {partnerCompany.partnerId && (
+                    <span className="sm:absolute sm:top-1.5 sm:right-2 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80 order-last sm:order-none ml-auto sm:ml-0">
+                      {partnerCompany.partnerId}
+                    </span>
+                  )}
+                  <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10 shrink-0">
                     <CompanyEmblem company={partnerCompany} size="md" />
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-300/80 text-[#fef08a] text-[11px] sm:text-xs font-black tracking-wide leading-tight text-center max-w-[200px] sm:max-w-[240px] truncate shadow-md">
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-amber-300/80 text-[#fef08a] text-[11px] sm:text-xs font-black tracking-wide leading-tight text-left sm:text-center max-w-[170px] sm:max-w-[230px] truncate shadow-md">
                     {partnerCompany.name}
                   </span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between sm:justify-end gap-2">
+              <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                 <div
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold border whitespace-nowrap transition-all ${
                     checkingFirebase
@@ -924,9 +929,9 @@ export default function JobSearch() {
       <div className="relative z-10 space-y-4">
         {/* Exact Barcode Hit Spotlight Card */}
         {hasSearched && exactMatchJob && (
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-50 via-white to-blue-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-blue-950/30 border-2 border-emerald-400/70 dark:border-emerald-500/40 p-6 shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-2">
+          <div className="rounded-2xl sm:rounded-3xl bg-gradient-to-br from-emerald-50 via-white to-blue-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-blue-950/30 border-2 border-emerald-400/70 dark:border-emerald-500/40 p-4 sm:p-6 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+              <div className="space-y-2 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500 text-white shadow-sm">
                     <ScanBarcode size={14} />
@@ -944,11 +949,11 @@ export default function JobSearch() {
                   </span>
                 </div>
 
-                <div className="text-xl font-black text-slate-900 dark:text-white">
+                <div className="text-base sm:text-xl font-black text-slate-900 dark:text-white break-words">
                   #{exactMatchJob.jobNumber} — {exactMatchJob.equipmentModel}
                 </div>
 
-                <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                   <span><strong>ครุภัณฑ์:</strong> {exactMatchJob.assetNumber}</span>
                   <span><strong>S/N:</strong> <code className="font-mono text-blue-600 dark:text-blue-400">{exactMatchJob.serialNumber}</code></span>
                   <span><strong>บริษัท/ผู้รับซ่อม:</strong> {exactMatchJob.companyName}</span>
@@ -959,7 +964,7 @@ export default function JobSearch() {
               <button
                 type="button"
                 onClick={() => openJobDetail(exactMatchJob)}
-                className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 transition-all cursor-pointer shrink-0 border-0"
+                className="w-full lg:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 transition-all cursor-pointer shrink-0 border-0"
               >
                 <Eye size={16} />
                 จัดการ / ดูรายละเอียด Jop
@@ -970,21 +975,23 @@ export default function JobSearch() {
 
         {/* Live Repair Queue Table Focused on Jop Number Lookup & Job Completion */}
         <div className="rounded-[22px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
-          <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-            <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <FileText size={18} className="text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="font-extrabold text-slate-800 dark:text-white text-sm sm:text-[15px]">
-                ตารางค้นหาเลขที่ Jop &amp; แจ้งรายละเอียดจบงาน ({filteredJobs.length} รายการ)
-              </span>
-              {appliedKeyword && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                  เลขที่ Jop / คำค้น: "{appliedKeyword}"
+          <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <FileText size={18} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                <span className="font-extrabold text-slate-800 dark:text-white text-[13.5px] sm:text-[15px] leading-snug">
+                  ตารางค้นหาเลขที่ Jop &amp; แจ้งรายละเอียดจบงาน ({filteredJobs.length} รายการ)
                 </span>
-              )}
+                {appliedKeyword && (
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                    เลขที่ Jop / คำค้น: "{appliedKeyword}"
+                  </span>
+                )}
+              </div>
             </div>
 
-            {/* KPI Status Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* KPI Status Filter Pills (Balanced 2x2 Grid on Mobile, Single Row Pill Bar on Desktop) */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
               {([
                 { id: 'all', label: 'ทั้งหมด', count: bucketCounts.all, active: 'bg-slate-800 text-white border-slate-800 dark:bg-white dark:text-slate-900', idle: 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
                 { id: 'waiting', label: 'รอรับเคส', count: bucketCounts.waiting, active: 'bg-amber-500 text-white border-amber-500', idle: 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30' },
@@ -997,12 +1004,12 @@ export default function JobSearch() {
                     key={tab.id}
                     type="button"
                     onClick={() => setStatusTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-extrabold border cursor-pointer transition-all whitespace-nowrap ${
+                    className={`inline-flex items-center justify-between sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold border cursor-pointer transition-all min-w-0 ${
                       isAct ? `${tab.active} shadow-sm` : tab.idle
                     }`}
                   >
-                    <span>{tab.label}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-black ${
+                    <span className="truncate">{tab.label}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-black shrink-0 ${
                       isAct ? 'bg-white/25 text-white dark:bg-slate-900/20' : 'bg-white/80 dark:bg-slate-900/50'
                     }`}>
                       {tab.count}
@@ -1922,10 +1929,14 @@ export default function JobSearch() {
                                     ไม่สามารถแก้ไขข้อมูลได้เนื่องจากข้อมูลถูกจัดเก็บไว้ในฐานข้อมูลโรงพยาบาลกรุณาติดต่อผู้ดูแล
                                   </div>
                                 </div>
-                                <div className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] select-none">
-                                  <Lock size={17} className="text-amber-300 shrink-0" />
-                                  <span>ข้อมูลอยู่ในสถานะจบงานแล้ว</span>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedJob(null)}
+                                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-sm sm:text-base font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 hover:brightness-110 active:scale-[0.98] text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] cursor-pointer transition-all"
+                                >
+                                  <CheckCircle2 size={18} className="text-amber-300 shrink-0" />
+                                  <span>รับทราบ</span>
+                                </button>
                               </div>
                             ) : (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">

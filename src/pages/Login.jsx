@@ -5,14 +5,16 @@ import { db } from '../firebase';
 import { ref, get, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
+import { ArrowRight, CheckCircle2, Loader2, Lock, Monitor } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
+import { detectAccurateDeviceInfo } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 
 export default function Login() {
     let userRef = useRef();
     const passwordRef = useRef();
-    const { currentUser, login, logout, selectPartnerCompany } = useAuth();
+    const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading, login, logout, selectPartnerCompany, trustCurrentDevice } = useAuth();
     const [searchParams] = useSearchParams();
     const [error, setError] = useState('');
     const [showErrorModal, setShowErrorModal] = useState(false);
@@ -26,10 +28,17 @@ export default function Login() {
     const [partnerModalError, setPartnerModalError] = useState('');
     const [autoLoginState, setAutoLoginState] = useState({
         active: false,
-        username: '',
-        statusText: 'กำลังตรวจสอบสิทธิ์เข้าใช้งาน...',
+        company: null,
+        partnerId: '',
+        partnerName: '',
+        statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
+        device: null,
+        dest: '/job-search',
         success: false
     });
+    const [computerNameInput, setComputerNameInput] = useState('');
+    const [confirmingDevice, setConfirmingDevice] = useState(false);
+    const [confirmError, setConfirmError] = useState('');
     const autoLoginStartedRef = useRef(false);
 
     // Thai Keyboard Detection States
@@ -135,6 +144,16 @@ export default function Login() {
             .catch((err) => console.error('Login QR error:', err));
     }, []);
 
+    // Auto-Login redirect when revisiting /login with active persisted session & no ?qr= override
+    useEffect(() => {
+        if (!currentUser || deviceLoading || autoLoginState.active || showPartnerModal) return;
+        const hasQrQuery = Boolean(searchParams.get('qr')) || searchParams.get('auto') === '1';
+        if (hasQrQuery) return;
+        if (isDeviceVerified || !autoLoginStartedRef.current) {
+            navigate(isAdmin_2 ? '/' : '/job-search', { replace: true });
+        }
+    }, [currentUser, deviceLoading, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
+
     useEffect(() => {
         const qrToken = searchParams.get('qr');
         const legacyAuto = searchParams.get('auto');
@@ -163,20 +182,54 @@ export default function Login() {
         try {
             selectPartnerCompany(company);
             const signedEmail = await authenticateAccount(creds.username, creds.password);
-            setShowPartnerModal(false);
+            const detectedDevice = await detectAccurateDeviceInfo();
+            const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
+            const initialComputerName =
+                detectedDevice?.computerName ||
+                (detectedDevice?.deviceType !== 'desktop' ? detectedDevice?.accurateDeviceName || '' : '');
+
+            setComputerNameInput(initialComputerName);
+            setConfirmError('');
             setAutoLoginState({
                 active: true,
-                username: `${creds.username} (${company.name})`,
-                statusText: 'เข้าสู่ระบบสำเร็จ! กำลังเปิดหน้าค้นหา Jop...',
+                company,
+                partnerId: company.partnerId || creds.username,
+                partnerName: company.name,
+                statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
+                device: detectedDevice,
+                dest,
                 success: true
             });
-            const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
-            setTimeout(() => navigate(dest, { replace: true }), 450);
+            setShowPartnerModal(false);
         } catch (err) {
             console.error('QR partner login error:', err);
             setPartnerModalError(err.message || 'ไม่สามารถเข้าสู่ระบบอัตโนมัติได้');
         } finally {
             setSelectingCompanyId(null);
+        }
+    }
+
+    async function handleConfirmDeviceAndEnter() {
+        if (confirmingDevice) return;
+        const dev = autoLoginState.device;
+        const needsManualComputerName = dev?.deviceType === 'desktop' && !dev?.computerNameAuto && !dev?.computerName;
+        const cleanComputerName = (computerNameInput || '').trim();
+
+        if (needsManualComputerName && !cleanComputerName) {
+            setConfirmError('กรุณาระบุชื่อเครื่อง (Device Name) เช่น comp_AcerN4640G');
+            return;
+        }
+
+        setConfirmError('');
+        setConfirmingDevice(true);
+        try {
+            await trustCurrentDevice(autoLoginState.company, cleanComputerName);
+            navigate(autoLoginState.dest || '/job-search', { replace: true });
+        } catch (err) {
+            console.error('Device confirm error:', err);
+            setConfirmError(err?.message || 'ไม่สามารถบันทึกข้อมูลอุปกรณ์เข้าฐานข้อมูลได้ กรุณาลองอีกครั้ง');
+        } finally {
+            setConfirmingDevice(false);
         }
     }
 
@@ -216,53 +269,257 @@ export default function Login() {
                     className="login-card overflow-hidden"
                     style={{
                         position: 'relative',
-                        background: 'linear-gradient(145deg, rgba(15,23,42,0.96), rgba(30,41,59,0.95))',
-                        border: '1px solid rgba(251, 191, 36, 0.35)',
-                        boxShadow: '0 30px 70px -15px rgba(15,23,42,0.7), 0 0 40px rgba(59,130,246,0.2)',
+                        maxWidth: '460px',
+                        width: '100%',
+                        background: 'linear-gradient(155deg, rgba(11,22,42,0.98), rgba(18,38,68,0.96), rgba(10,46,38,0.96))',
+                        border: '2px solid rgba(251, 191, 36, 0.72)',
+                        boxShadow: '0 30px 70px -15px rgba(15,23,42,0.82), 0 0 40px rgba(16,185,129,0.22)',
                         color: '#f8fafc',
-                        padding: '3rem 2.25rem'
+                        padding: '1.85rem 1.5rem 1.6rem',
+                        textAlign: 'center',
                     }}
                 >
+                    {/* Prominent Nakornping Hospital Logo Seal + Verified Badge */}
                     <div style={{
-                        width: '84px',
-                        height: '84px',
-                        margin: '0 auto 1.25rem',
-                        borderRadius: '24px',
-                        background: autoLoginState.success
-                            ? 'linear-gradient(135deg, #10b981, #059669)'
-                            : 'linear-gradient(135deg, #f59e0b, #2563eb)',
+                        position: 'relative',
+                        width: '124px',
+                        height: '124px',
+                        margin: '0 auto 1.15rem',
+                        borderRadius: '999px',
+                        background: 'radial-gradient(circle, #ffffff 68%, #fef9c3 100%)',
+                        padding: '8px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        boxShadow: '0 12px 30px rgba(37,99,235,0.35)'
+                        boxShadow: '0 0 38px rgba(251,191,36,0.48), 0 16px 36px rgba(0,0,0,0.58), inset 0 2px 6px rgba(255,255,255,0.9)',
+                        border: '3px solid #fbbf24',
                     }}>
-                        {autoLoginState.success ? (
-                            <FaCheckCircle size={38} color="#ffffff" />
-                        ) : (
-                            <FaQrcode size={38} color="#ffffff" className="animate-pulse" />
-                        )}
+                        <img
+                            src="/โลโก้ ร.พ.png"
+                            alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
+                            style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'contain',
+                                filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.18))',
+                            }}
+                        />
+                        <span style={{
+                            position: 'absolute',
+                            bottom: '2px',
+                            right: '2px',
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '999px',
+                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            border: '2.5px solid #fef08a',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 12px rgba(16,185,129,0.55)',
+                        }}>
+                            <CheckCircle2 size={17} color="#ffffff" />
+                        </span>
                     </div>
-                    <h4 style={{ fontWeight: 900, fontSize: '1.5rem', marginBottom: '0.4rem', color: '#ffffff' }}>
-                        QR Auto-Login
-                    </h4>
-                    <p style={{ color: '#94a3b8', fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-                        {autoLoginState.statusText}
-                    </p>
+
+                    {/* Prominent Status Message */}
                     <div style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 18px',
+                        gap: '6px',
+                        padding: '4px 12px',
                         borderRadius: '999px',
-                        background: 'rgba(255,255,255,0.08)',
-                        border: '1px solid rgba(255,255,255,0.15)',
-                        fontSize: '0.9rem',
-                        fontWeight: 700,
-                        color: '#fde68a'
+                        background: 'rgba(16,185,129,0.18)',
+                        border: '1px solid rgba(52,211,153,0.45)',
+                        color: '#6ee7b7',
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        marginBottom: '0.55rem',
                     }}>
-                        <FaUser size={13} />
-                        <span>บัญชี: {autoLoginState.username}</span>
+                        <Lock size={12} />
+                        <span>{autoLoginState.statusText}</span>
                     </div>
+
+                    <h4 style={{
+                        fontWeight: 900,
+                        fontSize: '1.22rem',
+                        marginBottom: '0.95rem',
+                        color: '#ffffff',
+                        lineHeight: 1.35,
+                        wordBreak: 'break-word',
+                    }}>
+                        {autoLoginState.device?.accurateDeviceName || autoLoginState.device?.deviceModel || 'กำลังตรวจสอบอุปกรณ์...'}
+                    </h4>
+
+                    {/* Accurate Detected Device Spec Table */}
+                    <div style={{
+                        background: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        borderRadius: '16px',
+                        padding: '13px 14px',
+                        textAlign: 'left',
+                        fontSize: '0.8rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '9px',
+                        marginBottom: '1rem',
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัส ID คู่ค้า:</span>
+                            <span style={{ color: '#fde68a', fontWeight: 800, textAlign: 'right' }}>
+                                <code style={{
+                                    background: 'rgba(251,191,36,0.18)',
+                                    border: '1px solid rgba(251,191,36,0.45)',
+                                    color: '#fef08a',
+                                    padding: '2px 7px',
+                                    borderRadius: '6px',
+                                    marginRight: '6px',
+                                    fontSize: '0.76rem',
+                                }}>
+                                    {autoLoginState.partnerId}
+                                </code>
+                                {autoLoginState.partnerName}
+                            </span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ยี่ห้อ / รุ่นเครื่อง:</span>
+                            <span style={{ color: '#ffffff', fontWeight: 800, textAlign: 'right' }}>
+                                {autoLoginState.device?.accurateDeviceName || autoLoginState.device?.deviceModel || '-'}
+                            </span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ระบบปฏิบัติการ:</span>
+                            <span style={{ color: '#6ee7b7', fontWeight: 800, textAlign: 'right' }}>
+                                {autoLoginState.device?.osName || '-'}
+                            </span>
+                        </div>
+
+                        {/* Computer Name (Full computer name from Windows System / Locked) */}
+                        {autoLoginState.device?.computerNameAuto || autoLoginState.device?.computerName || autoLoginState.device?.deviceType !== 'desktop' ? (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                    <Monitor size={12} color="#fbbf24" /> ชื่อเครื่อง:
+                                </span>
+                                <code style={{
+                                    color: '#fef08a',
+                                    background: 'rgba(251,191,36,0.14)',
+                                    border: '1px solid rgba(251,191,36,0.45)',
+                                    padding: '2px 8px',
+                                    borderRadius: '6px',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 800,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    wordBreak: 'break-all',
+                                    textAlign: 'right',
+                                }}>
+                                    <span>{computerNameInput || autoLoginState.device?.computerName || autoLoginState.device?.accurateDeviceName}</span>
+                                    <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                </code>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '2px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                    <label htmlFor="nkp-login-computer-name" style={{ color: '#fde68a', fontWeight: 700, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px', margin: 0 }}>
+                                        <Monitor size={12} color="#fbbf24" /> ชื่อเครื่อง (Device Name):
+                                    </label>
+                                    <span style={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>บันทึกถาวร</span>
+                                </div>
+                                <input
+                                    id="nkp-login-computer-name"
+                                    type="text"
+                                    value={computerNameInput}
+                                    onChange={(e) => {
+                                        setComputerNameInput(e.target.value);
+                                        if (confirmError) setConfirmError('');
+                                    }}
+                                    placeholder="เช่น comp_AcerN4640G"
+                                    autoComplete="off"
+                                    style={{
+                                        width: '100%',
+                                        padding: '7px 10px',
+                                        borderRadius: '9px',
+                                        background: 'rgba(15,23,42,0.85)',
+                                        border: '1px solid rgba(251,191,36,0.55)',
+                                        color: '#fef08a',
+                                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                        fontSize: '0.78rem',
+                                        fontWeight: 700,
+                                        outline: 'none',
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        {autoLoginState.device?.deviceId && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัสอุปกรณ์ (UUID):</span>
+                                <code style={{
+                                    color: '#7dd3fc',
+                                    background: 'rgba(56,189,248,0.12)',
+                                    border: '1px solid rgba(56,189,248,0.3)',
+                                    padding: '2px 8px',
+                                    borderRadius: '6px',
+                                    fontSize: '0.74rem',
+                                }}>
+                                    {autoLoginState.device.deviceId.slice(0, 8)}...{autoLoginState.device.deviceId.slice(-4)}
+                                </code>
+                            </div>
+                        )}
+                    </div>
+
+                    {confirmError && (
+                        <div style={{
+                            marginBottom: '0.8rem',
+                            padding: '8px 12px',
+                            borderRadius: '10px',
+                            background: 'rgba(244,63,94,0.18)',
+                            border: '1px solid rgba(251,113,133,0.5)',
+                            color: '#fecdd3',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                        }}>
+                            {confirmError}
+                        </div>
+                    )}
+
+                    {/* Manual User Confirmation Button (Pinned until clicked) */}
+                    <button
+                        type="button"
+                        disabled={confirmingDevice}
+                        onClick={handleConfirmDeviceAndEnter}
+                        style={{
+                            width: '100%',
+                            padding: '12px 18px',
+                            borderRadius: '14px',
+                            background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                            color: '#0b2545',
+                            border: '1px solid rgba(254,240,138,0.85)',
+                            fontWeight: 900,
+                            fontSize: '0.94rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            cursor: confirmingDevice ? 'wait' : 'pointer',
+                            opacity: confirmingDevice ? 0.8 : 1,
+                            boxShadow: '0 10px 24px -6px rgba(245,158,11,0.55)',
+                        }}
+                    >
+                        {confirmingDevice ? (
+                            <>
+                                <Loader2 size={17} className="animate-spin" />
+                                <span>กำลังบันทึกและยืนยันอุปกรณ์...</span>
+                            </>
+                        ) : (
+                            <>
+                                <CheckCircle2 size={17} />
+                                <span>ยืนยันอุปกรณ์และเข้าสู่ระบบ</span>
+                                <ArrowRight size={16} />
+                            </>
+                        )}
+                    </button>
                 </div>
             ) : (
             <div className="login-card overflow-hidden" style={{ position: 'relative', maxWidth: '470px', padding: '1.85rem 1.85rem 1.75rem' }}>
