@@ -2,6 +2,24 @@
     "rules": {
         ".read": "auth != null",
         ".write": "auth != null",
+        "users": {
+            "$uid": {
+                "trusted_devices": {
+                    ".read": "auth != null && auth.uid === $uid",
+                    ".write": "auth != null && auth.uid === $uid"
+                }
+            }
+        },
+        "hospital_trusted_devices": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".indexOn": ["lastLogin", "partnerId", "createdAt"]
+        },
+        "hospital_device_notifications": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".indexOn": ["createdAt", "read"]
+        },
         "users_status": {
             ".read": true,
             ".write": true

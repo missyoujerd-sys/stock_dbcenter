@@ -1,11 +1,20 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { auth } from '../firebase';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, setPersistence, browserSessionPersistence } from 'firebase/auth';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { auth, db } from '../firebase';
+import {
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    signOut,
+    sendPasswordResetEmail,
+    setPersistence,
+    browserLocalPersistence,
+} from 'firebase/auth';
+import { ref, onValue, get, set, update, remove, push } from 'firebase/database';
 import {
     getStoredPartnerCompany,
     setStoredPartnerCompany,
     clearStoredPartnerCompany
 } from '../data/partnerCompanies';
+import { getDeviceInfo, detectAccurateDeviceInfo, isGenericDeviceLabel, saveLockedComputerName } from '../utils/deviceHelper';
 
 const AuthContext = createContext();
 
@@ -16,37 +25,81 @@ export function useAuth() {
 export function AuthProvider({ children }) {
     const [currentUser, setCurrentUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [deviceInfo, setDeviceInfo] = useState(() => getDeviceInfo());
+    const [isDeviceVerified, setIsDeviceVerified] = useState(false);
+    const [deviceLoading, setDeviceLoading] = useState(true);
+    const [deviceError, setDeviceError] = useState('');
+    const [isAdmin, setIsAdmin] = useState(false);
+    const [isAdmin_2, setIsAdmin_2] = useState(false);
+    const [partnerCompany, setPartnerCompany] = useState(() => getStoredPartnerCompany());
+    const lastLoginStampedRef = useRef('');
+    const partnerRef = useRef(partnerCompany);
+    const isAdmin2Ref = useRef(isAdmin_2);
+
+    useEffect(() => {
+        partnerRef.current = partnerCompany;
+    }, [partnerCompany]);
+
+    useEffect(() => {
+        isAdmin2Ref.current = isAdmin_2;
+    }, [isAdmin_2]);
+
+    // Upgrade device specs asynchronously with high-entropy Client Hints (exact Windows 11/10, Android model, etc.)
+    useEffect(() => {
+        let active = true;
+        detectAccurateDeviceInfo()
+            .then((accurate) => {
+                if (active && accurate) setDeviceInfo(accurate);
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
 
     function login(email, password) {
         const env = import.meta.env;
         const adminEmails = [
-            env.VITE_ADMIN_EMAIL1, env.VITE_ADMIN_EMAIL2, env.VITE_ADMIN_EMAIL3, 
-            env.VITE_ADMIN_EMAIL4, env.VITE_ADMIN_EMAIL5, env.VITE_ADMIN_EMAIL6, 
-            env.VITE_ADMIN_EMAIL7, env.VITE_ADMIN_EMAIL8, env.VITE_ADMIN_EMAIL9, 
+            env.VITE_ADMIN_EMAIL1, env.VITE_ADMIN_EMAIL2, env.VITE_ADMIN_EMAIL3,
+            env.VITE_ADMIN_EMAIL4, env.VITE_ADMIN_EMAIL5, env.VITE_ADMIN_EMAIL6,
+            env.VITE_ADMIN_EMAIL7, env.VITE_ADMIN_EMAIL8, env.VITE_ADMIN_EMAIL9,
             env.VITE_ADMIN_EMAIL10
         ];
-        
+
         const lowerEmail = email.toLowerCase();
         const isAdm = adminEmails.some(adm => adm && lowerEmail === adm.toLowerCase());
-        
+
         if (!isAdm) {
             return Promise.reject(new Error("ท่านไม่มีชื่อในระบบ"));
         }
-        
-        return setPersistence(auth, browserSessionPersistence)
+
+        return setPersistence(auth, browserLocalPersistence)
             .then(() => signInWithEmailAndPassword(auth, email, password));
     }
 
-    const [partnerCompany, setPartnerCompany] = useState(() => getStoredPartnerCompany());
-
-    function selectPartnerCompany(company) {
+    const selectPartnerCompany = useCallback((company) => {
         setStoredPartnerCompany(company);
         setPartnerCompany(company);
-    }
+
+        // Keep Hospital DB synced when an already-verified partner switches company
+        const activeUser = auth.currentUser;
+        if (activeUser && company && deviceInfo?.deviceId) {
+            const now = new Date().toISOString();
+            const syncPatch = {
+                partnerId: company.partnerId || '',
+                partnerCompanyId: company.id || '',
+                partnerName: company.name || '',
+                lastLogin: now,
+            };
+            update(ref(db, `users/${activeUser.uid}/trusted_devices/${deviceInfo.deviceId}`), syncPatch).catch(() => {});
+            update(ref(db, `hospital_trusted_devices/${deviceInfo.deviceId}`), syncPatch).catch(() => {});
+        }
+    }, [deviceInfo?.deviceId]);
 
     function logout() {
         clearStoredPartnerCompany();
         setPartnerCompany(null);
+        setIsDeviceVerified(false);
         return signOut(auth);
     }
 
@@ -54,13 +107,14 @@ export function AuthProvider({ children }) {
         return sendPasswordResetEmail(auth, email);
     }
 
-    const [isAdmin, setIsAdmin] = useState(false);
-    const [isAdmin_2, setIsAdmin_2] = useState(false);
-
     useEffect(() => {
+        setPersistence(auth, browserLocalPersistence).catch((err) => {
+            console.warn('Could not set local persistence:', err);
+        });
+
         const unsubscribe = onAuthStateChanged(auth, (user) => {
             setCurrentUser(user);
-            
+
             if (user) {
                 const env = import.meta.env;
                 const lowerEmail = (user.email || '').toLowerCase();
@@ -83,15 +137,281 @@ export function AuthProvider({ children }) {
 
                 setIsAdmin(isAdm);
                 setIsAdmin_2(isAdm2);
+                setDeviceLoading(true);
             } else {
                 setIsAdmin(false);
                 setIsAdmin_2(false);
+                setIsDeviceVerified(false);
+                setDeviceLoading(false);
+                setDeviceError('');
             }
-            
+
             setLoading(false);
         });
 
         return unsubscribe;
+    }, []);
+
+    // Real-time trusted device verification against Firebase RTDB
+    useEffect(() => {
+        if (!currentUser) return undefined;
+        setDeviceLoading(true);
+        setDeviceError('');
+        const deviceRef = ref(db, `users/${currentUser.uid}/trusted_devices/${deviceInfo.deviceId}`);
+        const hospitalDeviceRef = ref(db, `hospital_trusted_devices/${deviceInfo.deviceId}`);
+
+        const unsubDevice = onValue(
+            deviceRef,
+            (snap) => {
+                if (snap.exists() && snap.val()?.verified === true) {
+                    const existing = snap.val();
+                    setIsDeviceVerified(true);
+                    const stampKey = `${currentUser.uid}:${deviceInfo.deviceId}`;
+                    if (lastLoginStampedRef.current !== stampKey) {
+                        lastLoginStampedRef.current = stampKey;
+                        const now = new Date().toISOString();
+                        const activePartner = partnerRef.current;
+                        const lastLoginPatch = {
+                            lastLogin: now,
+                            ...(activePartner
+                                ? {
+                                    partnerId: activePartner.partnerId || existing.partnerId || '',
+                                    partnerCompanyId: activePartner.id || existing.partnerCompanyId || '',
+                                    partnerName: activePartner.name || existing.partnerName || '',
+                                }
+                                : {}),
+                        };
+                        update(deviceRef, lastLoginPatch).catch(() => {});
+                        // Ensure hospital central database always has the synced verified device record (without overwriting locked deviceName)
+                        update(hospitalDeviceRef, {
+                            ...existing,
+                            ...lastLoginPatch,
+                            uid: currentUser.uid,
+                            accountEmail: currentUser.email || existing.accountEmail || '',
+                            verified: true,
+                            locked: true,
+                        }).catch(() => {});
+                    }
+                } else {
+                    setIsDeviceVerified(false);
+                }
+                setDeviceLoading(false);
+            },
+            (err) => {
+                console.warn('Device verification read error:', err);
+                setIsDeviceVerified(false);
+                setDeviceError(err?.message || 'ไม่สามารถตรวจสอบสิทธิ์อุปกรณ์ได้');
+                setDeviceLoading(false);
+            }
+        );
+
+        return () => unsubDevice();
+    }, [currentUser, deviceInfo.deviceId]);
+
+    // Save verified device with immutable auto-detected specs + Computer Name to central Hospital DB & Admin Notifications
+    const trustCurrentDevice = useCallback(async (companyOverride = null, manualComputerName = '') => {
+        const activeUser = currentUser || auth.currentUser;
+        if (!activeUser) return null;
+        const accurateInfo = await detectAccurateDeviceInfo();
+        setDeviceInfo(accurateInfo);
+
+        const userDeviceRef = ref(db, `users/${activeUser.uid}/trusted_devices/${accurateInfo.deviceId}`);
+        const hospitalDeviceRef = ref(db, `hospital_trusted_devices/${accurateInfo.deviceId}`);
+        const notifListRef = ref(db, 'hospital_device_notifications');
+
+        let existingRecord = null;
+        try {
+            const existingSnap = await get(hospitalDeviceRef);
+            if (existingSnap.exists()) {
+                existingRecord = existingSnap.val();
+            }
+        } catch {
+            // Ignore read fallback
+        }
+
+        const now = new Date().toISOString();
+        const activePartner = companyOverride || partnerRef.current;
+        const isStaffAdmin = isAdmin2Ref.current;
+        const partnerId =
+            activePartner?.partnerId ||
+            (isStaffAdmin ? `ADMIN-${(activeUser.email || 'NKP').split('@')[0].toUpperCase()}` : 'NKP-USER');
+        const partnerName =
+            activePartner?.name ||
+            (isStaffAdmin ? 'ผู้ดูแลระบบ ร.พ.นครพิงค์' : activeUser.email?.split('@')[0] || 'ผู้ใช้งาน');
+
+        const existingComputer =
+            existingRecord?.computerName && !isGenericDeviceLabel(existingRecord.computerName)
+                ? String(existingRecord.computerName).trim()
+                : '';
+        const manualClean = String(manualComputerName || '').trim();
+        const detectedClean =
+            accurateInfo.computerName && !isGenericDeviceLabel(accurateInfo.computerName)
+                ? String(accurateInfo.computerName).trim()
+                : '';
+
+        const resolvedComputerName =
+            (accurateInfo.computerNameAuto ? detectedClean : '') ||
+            manualClean ||
+            detectedClean ||
+            existingComputer ||
+            (accurateInfo.deviceType !== 'desktop' ? accurateInfo.accurateDeviceName : '');
+
+        if (resolvedComputerName && !isGenericDeviceLabel(resolvedComputerName)) {
+            saveLockedComputerName(resolvedComputerName);
+        }
+
+        const lockedDeviceName = accurateInfo.accurateDeviceName;
+        setDeviceInfo({
+            ...accurateInfo,
+            computerName: resolvedComputerName,
+        });
+
+        const recordPayload = {
+            deviceId: accurateInfo.deviceId,
+            partnerId,
+            partnerCompanyId: activePartner?.id || '',
+            partnerName,
+            accountEmail: activeUser.email || '',
+            uid: activeUser.uid,
+            deviceType: accurateInfo.deviceType || 'desktop',
+            computerName: resolvedComputerName,
+            computerNameAuto: Boolean(accurateInfo.computerNameAuto),
+            deviceName: lockedDeviceName,
+            deviceBrand: accurateInfo.deviceBrand,
+            deviceModel: accurateInfo.deviceModel,
+            osName: accurateInfo.osName,
+            platform: accurateInfo.platform,
+            userAgent: accurateInfo.userAgent,
+            verified: true,
+            locked: true,
+            lastLogin: now,
+            createdAt: existingRecord?.createdAt || now,
+        };
+
+        await Promise.all([
+            set(userDeviceRef, recordPayload),
+            set(hospitalDeviceRef, recordPayload),
+            push(notifListRef, {
+                type: 'device_registered',
+                partnerId,
+                partnerCompanyId: activePartner?.id || '',
+                partnerName,
+                accountEmail: activeUser.email || '',
+                uid: activeUser.uid,
+                deviceId: accurateInfo.deviceId,
+                computerName: resolvedComputerName,
+                deviceName: lockedDeviceName,
+                deviceBrand: recordPayload.deviceBrand,
+                deviceModel: recordPayload.deviceModel,
+                osName: recordPayload.osName,
+                createdAt: now,
+                read: false,
+            }),
+        ]);
+
+        lastLoginStampedRef.current = `${activeUser.uid}:${accurateInfo.deviceId}`;
+        setIsDeviceVerified(true);
+        return recordPayload;
+    }, [currentUser]);
+
+    const revokeTrustedDevice = useCallback(
+        async (targetDeviceId, targetUid) => {
+            if (!currentUser || !targetDeviceId) return;
+            const ownerUid = targetUid || currentUser.uid;
+            await Promise.all([
+                remove(ref(db, `users/${ownerUid}/trusted_devices/${targetDeviceId}`)).catch(() => {}),
+                remove(ref(db, `hospital_trusted_devices/${targetDeviceId}`)).catch(() => {}),
+            ]);
+            if (targetDeviceId === deviceInfo.deviceId && ownerUid === currentUser.uid) {
+                setIsDeviceVerified(false);
+            }
+        },
+        [currentUser, deviceInfo.deviceId]
+    );
+
+    const subscribeTrustedDevices = useCallback(
+        (onList) => {
+            if (!currentUser) return () => {};
+            const listRef = ref(db, `users/${currentUser.uid}/trusted_devices`);
+            return onValue(
+                listRef,
+                (snap) => {
+                    if (!snap.exists()) {
+                        onList([]);
+                        return;
+                    }
+                    const val = snap.val() || {};
+                    const items = Object.values(val)
+                        .filter((item) => item && typeof item === 'object' && item.verified)
+                        .sort((a, b) => new Date(b.lastLogin || 0).getTime() - new Date(a.lastLogin || 0).getTime());
+                    onList(items);
+                },
+                () => onList([])
+            );
+        },
+        [currentUser]
+    );
+
+    const subscribeHospitalDevices = useCallback(
+        (onList) => {
+            if (!currentUser) return () => {};
+            const listRef = ref(db, 'hospital_trusted_devices');
+            return onValue(
+                listRef,
+                (snap) => {
+                    if (!snap.exists()) {
+                        onList([]);
+                        return;
+                    }
+                    const val = snap.val() || {};
+                    const items = Object.values(val)
+                        .filter((item) => item && typeof item === 'object' && item.verified)
+                        .sort((a, b) => new Date(b.lastLogin || b.createdAt || 0).getTime() - new Date(a.lastLogin || a.createdAt || 0).getTime());
+                    onList(items);
+                },
+                () => onList([])
+            );
+        },
+        [currentUser]
+    );
+
+    const subscribeDeviceNotifications = useCallback(
+        (onList) => {
+            if (!currentUser) return () => {};
+            const listRef = ref(db, 'hospital_device_notifications');
+            return onValue(
+                listRef,
+                (snap) => {
+                    if (!snap.exists()) {
+                        onList([]);
+                        return;
+                    }
+                    const val = snap.val() || {};
+                    const items = Object.entries(val)
+                        .filter(([, item]) => item && typeof item === 'object')
+                        .map(([key, item]) => ({ id: key, ...item }))
+                        .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+                        .slice(0, 80);
+                    onList(items);
+                },
+                () => onList([])
+            );
+        },
+        [currentUser]
+    );
+
+    const markDeviceNotificationRead = useCallback(async (notifId) => {
+        if (!notifId) return;
+        await update(ref(db, `hospital_device_notifications/${notifId}`), { read: true }).catch(() => {});
+    }, []);
+
+    const markAllDeviceNotificationsRead = useCallback(async (notifIds = []) => {
+        if (!Array.isArray(notifIds) || notifIds.length === 0) return;
+        const patch = {};
+        notifIds.forEach((id) => {
+            if (id) patch[`${id}/read`] = true;
+        });
+        await update(ref(db, 'hospital_device_notifications'), patch).catch(() => {});
     }, []);
 
     const isUserRole = Boolean(currentUser && !isAdmin_2);
@@ -105,7 +425,18 @@ export function AuthProvider({ children }) {
         selectPartnerCompany,
         login,
         logout,
-        resetPassword
+        resetPassword,
+        deviceInfo,
+        isDeviceVerified,
+        deviceLoading,
+        deviceError,
+        trustCurrentDevice,
+        revokeTrustedDevice,
+        subscribeTrustedDevices,
+        subscribeHospitalDevices,
+        subscribeDeviceNotifications,
+        markDeviceNotificationRead,
+        markAllDeviceNotificationsRead,
     };
 
     return (

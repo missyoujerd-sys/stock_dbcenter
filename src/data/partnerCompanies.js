@@ -3,6 +3,7 @@ export const PARTNER_STORAGE_KEY = 'nkp_selected_partner_company';
 export const PARTNER_COMPANIES = [
   {
     id: 'chichang',
+    partnerId: 'NKP-ID01',
     name: 'บริษัทชิชางคอมพิวเตอร์',
     shortTag: 'CHI CHANG',
     subTag: 'COMPUTER',
@@ -14,6 +15,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'canon',
+    partnerId: 'NKP-ID02',
     name: 'บริษัท Canon',
     shortTag: 'Canon',
     subTag: 'AUTHORIZED',
@@ -25,6 +27,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'medica',
+    partnerId: 'NKP-ID03',
     name: 'บริษัทเมดิกา',
     shortTag: 'M',
     subTag: 'MEDICA PACKING CO.,LTD.',
@@ -36,6 +39,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'others',
+    partnerId: 'NKP-ID04',
     name: 'บริษัท อื่นๆ',
     shortTag: 'OTHERS',
     subTag: 'คู่ค้ารายย่อย',
@@ -47,6 +51,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'goodspeed',
+    partnerId: 'NKP-ID05',
     name: 'บริษัท Goodspeed Computer',
     shortTag: 'GOODSPEED',
     subTag: 'COMPUTER',
@@ -58,6 +63,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'northern',
+    partnerId: 'NKP-ID06',
     name: 'บริษัทนอร์ทเทิร์น',
     shortTag: 'NORTHERN',
     subTag: 'SYSTEMS',
@@ -69,6 +75,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'simmaster',
+    partnerId: 'NKP-ID07',
     name: 'บริษัทซิมมาสเตอร์',
     shortTag: 'SIM',
     subTag: 'MASTER',
@@ -80,6 +87,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'isan',
+    partnerId: 'NKP-ID08',
     name: 'บริษัท ISAN',
     shortTag: 'ISAN',
     subTag: 'COMPUTER',
@@ -91,6 +99,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'atp',
+    partnerId: 'NKP-ID09',
     name: 'บริษัท ATP',
     shortTag: 'ATP',
     subTag: 'TECHNOLOGY',
@@ -102,6 +111,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'supatchar',
+    partnerId: 'NKP-ID10',
     name: 'ร้านสุพัชรเซอร์วิส',
     shortTag: 'SUPATCHAR',
     subTag: 'SERVICE',
@@ -113,6 +123,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'tns',
+    partnerId: 'NKP-ID11',
     name: 'บริษัท TNS',
     shortTag: 'TNS',
     subTag: 'TELECOM NETWORK',
@@ -124,6 +135,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'gnet',
+    partnerId: 'NKP-ID12',
     name: 'บริษัทจีเน็ต',
     shortTag: 'G-NET',
     subTag: 'SYSTEMS & NETWORK',
@@ -135,6 +147,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'denchai',
+    partnerId: 'NKP-ID13',
     name: 'บริษัทเด่นชัย',
     shortTag: 'DENCHAI',
     subTag: 'TRADING',
@@ -146,6 +159,7 @@ export const PARTNER_COMPANIES = [
   },
   {
     id: 'gotit',
+    partnerId: 'NKP-ID14',
     name: 'บริษัทก็อท อิท โซลูชั่นส์',
     shortTag: 'GOT IT',
     subTag: 'SOLUTIONS',
@@ -159,7 +173,7 @@ export const PARTNER_COMPANIES = [
 
 export function getStoredPartnerCompany() {
   try {
-    const raw = sessionStorage.getItem(PARTNER_STORAGE_KEY);
+    const raw = localStorage.getItem(PARTNER_STORAGE_KEY) || sessionStorage.getItem(PARTNER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return PARTNER_COMPANIES.find((c) => c.id === parsed?.id) || parsed || null;
@@ -171,8 +185,11 @@ export function getStoredPartnerCompany() {
 export function setStoredPartnerCompany(company) {
   try {
     if (company) {
-      sessionStorage.setItem(PARTNER_STORAGE_KEY, JSON.stringify(company));
+      const json = JSON.stringify(company);
+      localStorage.setItem(PARTNER_STORAGE_KEY, json);
+      sessionStorage.setItem(PARTNER_STORAGE_KEY, json);
     } else {
+      localStorage.removeItem(PARTNER_STORAGE_KEY);
       sessionStorage.removeItem(PARTNER_STORAGE_KEY);
     }
   } catch {
@@ -182,6 +199,7 @@ export function setStoredPartnerCompany(company) {
 
 export function clearStoredPartnerCompany() {
   try {
+    localStorage.removeItem(PARTNER_STORAGE_KEY);
     sessionStorage.removeItem(PARTNER_STORAGE_KEY);
   } catch {
     // Ignore storage error

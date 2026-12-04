@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, LayoutGrid, LogOut, Menu } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, LogOut, Menu, ShieldCheck } from 'lucide-react';
 import { PARTNER_COMPANIES } from '../data/partnerCompanies';
 import CompanyEmblem from './CompanyEmblem';
 
@@ -11,6 +11,7 @@ export default function PartnerSwitcherMenu({
   partnerCompany,
   onSelectCompany,
   onOpenFullModal,
+  onOpenDevices,
   onOpenDrawer,
   onLogout,
   compactMobileLabel = false,
@@ -81,42 +82,52 @@ export default function PartnerSwitcherMenu({
             ? hideTriggerEmblem
               ? 'w-full py-3 px-4 rounded-[1.2rem] justify-center gap-2'
               : 'w-full py-3 px-4 rounded-[1.2rem] justify-between gap-2.5'
+            : compactMobileLabel
+            ? 'h-9 sm:h-10 px-2 sm:px-3.5 rounded-xl gap-1.5 sm:gap-2'
             : 'h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl gap-1.5 sm:gap-2'
-        } bg-gradient-to-b from-sky-400 via-blue-600 to-[#0b2545] hover:brightness-110 text-white border border-sky-300/75 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-2.5px_5px_rgba(11,37,69,0.7),0_8px_18px_-4px_rgba(37,99,235,0.55)] inline-flex items-center cursor-pointer transition-all active:scale-[0.98] shrink-0`}
+        } bg-gradient-to-b from-yellow-300 via-amber-400 to-amber-500 hover:brightness-105 text-[#0b2545] border border-amber-500/90 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.75),inset_0_-2.5px_5px_rgba(180,83,9,0.3),0_6px_16px_-4px_rgba(245,158,11,0.5)] inline-flex items-center cursor-pointer transition-all active:scale-[0.98] shrink-0`}
       >
         {!hideTriggerEmblem || iconOnly ? (
           <>
             <span className={`flex items-center ${fullWidth ? 'gap-3 min-w-0' : 'gap-1.5 sm:gap-2'}`}>
-              <span className={`${fullWidth ? 'w-8 h-8' : 'w-7 h-7'} rounded-lg overflow-hidden border border-white/90 shadow-sm shrink-0 flex items-center justify-center p-0`}>
+              <span className={`${fullWidth ? 'w-8 h-8' : compactMobileLabel ? 'w-6 h-6 sm:w-7 sm:h-7' : 'w-7 h-7'} rounded-lg overflow-hidden border border-white/95 shadow-sm shrink-0 flex items-center justify-center p-0`}>
                 <CompanyEmblem company={partnerCompany} size="xs" />
               </span>
               {!iconOnly && (
                 <span
                   className={`${
-                    fullWidth ? 'text-[13px]' : 'text-[11px] sm:text-xs'
-                  } font-black tracking-wide whitespace-nowrap drop-shadow-2xs ${
-                    compactMobileLabel ? 'max-w-[95px] sm:max-w-none truncate' : ''
-                  }`}
+                    fullWidth ? 'text-[13px]' : compactMobileLabel ? 'text-[10.5px] sm:text-xs' : 'text-[11px] sm:text-xs'
+                  } font-black tracking-wide whitespace-nowrap inline-flex items-center gap-1.5`}
                 >
-                  เปลี่ยนบริษัทคู่ค้า
+                  <span>เปลี่ยนบริษัทคู่ค้า</span>
+                  {partnerCompany.partnerId && (
+                    <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded-md bg-[#0b2545] text-amber-300 font-mono text-[9.5px] font-black tracking-wider leading-none shadow-xs">
+                      {partnerCompany.partnerId}
+                    </span>
+                  )}
                 </span>
               )}
             </span>
             {!iconOnly && (
               <ChevronDown
                 size={fullWidth ? 16 : 14}
-                className={`text-sky-100 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                className={`text-[#0b2545] shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
               />
             )}
           </>
         ) : (
           <span className="inline-flex items-center justify-center gap-2">
-            <span className="text-[13.5px] font-black tracking-wide whitespace-nowrap drop-shadow-2xs">
+            <span className="text-[13.5px] font-black tracking-wide whitespace-nowrap">
               เปลี่ยนบริษัทคู่ค้า
             </span>
+            {partnerCompany.partnerId && (
+              <span className="px-1.5 py-0.5 rounded-md bg-[#0b2545] text-amber-300 font-mono text-[10px] font-black tracking-wider leading-none shadow-xs">
+                {partnerCompany.partnerId}
+              </span>
+            )}
             <ChevronDown
               size={16}
-              className={`text-sky-100 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+              className={`text-[#0b2545] shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
             />
           </span>
         )}
@@ -156,7 +167,7 @@ export default function PartnerSwitcherMenu({
                     เลือกบริษัทคู่ค้า
                   </div>
                   <div className="text-[10px] font-semibold text-amber-200/95 truncate">
-                    ปัจจุบัน: {partnerCompany.name}
+                    ปัจจุบัน: {partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}{partnerCompany.name}
                   </div>
                 </div>
               </div>
@@ -211,7 +222,7 @@ export default function PartnerSwitcherMenu({
                         {company.name}
                       </div>
                       <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {company.shortTag} • {company.subTag}
+                        {company.partnerId ? `${company.partnerId} • ` : ''}{company.shortTag} • {company.subTag}
                       </div>
                     </div>
 
@@ -231,9 +242,22 @@ export default function PartnerSwitcherMenu({
               })}
             </div>
 
-            {/* Bottom Utility Row (Mobile Drawer + Sign Out) */}
-            {(onOpenDrawer || onLogout) && (
-              <div className="p-2 bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+            {/* Bottom Utility Row (Devices + Mobile Drawer + Sign Out) */}
+            {(onOpenDevices || onOpenDrawer || onLogout) && (
+              <div className="p-2 bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+                {onOpenDevices && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onOpenDevices();
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-[11px] font-black border border-emerald-200 dark:border-emerald-500/30 cursor-pointer"
+                  >
+                    <ShieldCheck size={13} />
+                    <span>จัดการอุปกรณ์ Auto-Login</span>
+                  </button>
+                )}
                 {onOpenDrawer && (
                   <button
                     type="button"

@@ -32,11 +32,14 @@ import ThemeToggle from "./ThemeToggle";
 import PartnerCompanyModal from "./PartnerCompanyModal";
 import PartnerSwitcherMenu from "./PartnerSwitcherMenu";
 import CompanyEmblem from "./CompanyEmblem";
+import { TrustedDevicesModal } from "./DeviceVerificationGate";
+import HospitalDeviceNotifications from "./HospitalDeviceNotifications";
 
 
 export default function Layout({ children }) {
   const { currentUser, isAdmin, isAdmin_2, partnerCompany, selectPartnerCompany, logout } = useAuth();
   const [showPartnerPicker, setShowPartnerPicker] = React.useState(false);
+  const [showTrustedDevices, setShowTrustedDevices] = React.useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
@@ -494,12 +497,17 @@ export default function Layout({ children }) {
         {!isAdmin_2 && currentUser && partnerCompany && (
           <div className={`mt-auto pt-3 pb-4 ${isSidebarCollapsed ? 'flex flex-col items-center gap-2.5' : 'px-1 w-full space-y-3'}`}>
             {!isSidebarCollapsed && (
-              <div className="w-full rounded-[1.25rem] p-3.5 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#1e1b4b] border border-purple-400/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_12px_26px_-6px_rgba(59,7,100,0.55)] flex items-center gap-3.5">
+              <div className="relative w-full rounded-[1.25rem] p-3.5 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#1e1b4b] border border-purple-400/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_12px_26px_-6px_rgba(59,7,100,0.55)] flex items-center gap-3.5 overflow-hidden">
+                {partnerCompany.partnerId && (
+                  <span className="absolute top-2 right-2.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80">
+                    {partnerCompany.partnerId}
+                  </span>
+                )}
                 <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-amber-300/85 shadow-[0_8px_18px_rgba(0,0,0,0.45)] shrink-0 flex items-center justify-center bg-black/30">
                   <CompanyEmblem company={partnerCompany} size="lg" />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[10px] font-bold text-purple-200/85 uppercase tracking-wider leading-none mb-1">
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <div className="text-[10px] font-bold text-purple-200/85 uppercase tracking-wider leading-none mb-1.5 pr-16">
                     รายละเอียดคู่ค้า
                   </div>
                   <div className="text-[13.5px] font-black text-white leading-snug line-clamp-2 drop-shadow-2xs">
@@ -517,6 +525,10 @@ export default function Layout({ children }) {
               onOpenFullModal={() => {
                 setIsMobileMenuOpen(false);
                 setShowPartnerPicker(true);
+              }}
+              onOpenDevices={() => {
+                setIsMobileMenuOpen(false);
+                setShowTrustedDevices(true);
               }}
               fullWidth={!isSidebarCollapsed}
               iconOnly={isSidebarCollapsed}
@@ -669,14 +681,17 @@ export default function Layout({ children }) {
               </div>
             )}
             {isAdmin_2 && (
-              <Link
-                to="/qr-login"
-                className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/35 text-xs font-extrabold no-underline transition-all shadow-sm"
-                title="QR Code สำหรับ Auto-Login (User)"
-              >
-                <QrCode size={16} />
-                <span>QR User</span>
-              </Link>
+              <>
+                <HospitalDeviceNotifications enableToast />
+                <Link
+                  to="/qr-login"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/35 text-xs font-extrabold no-underline transition-all shadow-sm"
+                  title="QR Code สำหรับ Auto-Login (User)"
+                >
+                  <QrCode size={16} />
+                  <span>QR User</span>
+                </Link>
+              </>
             )}
             <ThemeToggle />
           </div>
@@ -687,9 +702,9 @@ export default function Layout({ children }) {
           </div>
         )}
         {/* Mobile Header */}
-        <header className="lg:hidden h-14 sm:h-16 bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 px-3 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]">
+        <header className="lg:hidden min-h-14 py-1.5 sm:h-16 sm:py-0 bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 px-2.5 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]">
           <div className="flex flex-col min-w-0 flex-1">
-            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className="h-6 sm:h-7 object-contain object-left drop-shadow-sm mb-0.5 self-start" />
+            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className="h-[22px] sm:h-7 object-contain object-left drop-shadow-sm mb-0.5 self-start" />
             {isAdmin_2 ? (
               <>
                 <div className="flex items-center gap-2">
@@ -727,12 +742,14 @@ export default function Layout({ children }) {
                  <span className="text-[12px] font-bold text-slate-800 dark:text-white leading-none">{currentUser.email.split('@')[0]}</span>
                </div>
             )}
+            {isAdmin_2 && <HospitalDeviceNotifications />}
             <ThemeToggle />
             {!isAdmin_2 && currentUser && partnerCompany ? (
               <PartnerSwitcherMenu
                 partnerCompany={partnerCompany}
                 onSelectCompany={selectPartnerCompany}
                 onOpenFullModal={() => setShowPartnerPicker(true)}
+                onOpenDevices={() => setShowTrustedDevices(true)}
                 onOpenDrawer={() => setIsMobileMenuOpen(true)}
                 onLogout={handleLogout}
                 compactMobileLabel
@@ -749,9 +766,9 @@ export default function Layout({ children }) {
           </div>
         </header>
 
-        <main className={`flex-grow p-2.5 sm:p-5 w-full max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'lg:px-10 lg:pb-10 lg:pt-2 flex items-start justify-center' : 'lg:p-10'}`}>
+        <main className={`flex-grow p-2.5 sm:p-5 w-full min-w-0 overflow-x-clip max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'lg:px-10 lg:pb-10 lg:pt-2 flex items-start justify-center' : 'lg:p-10'}`}>
 
-          <div className="w-full">
+          <div className="w-full min-w-0">
             {children}
           </div>
         </main>
@@ -879,6 +896,14 @@ export default function Layout({ children }) {
             setShowPartnerPicker(false);
           }}
           onCancel={partnerCompany ? () => setShowPartnerPicker(false) : undefined}
+        />
+      )}
+
+      {/* -------------------- Trusted Auto-Login Devices Manager -------------------- */}
+      {currentUser && (
+        <TrustedDevicesModal
+          isOpen={showTrustedDevices}
+          onClose={() => setShowTrustedDevices(false)}
         />
       )}
     </div>

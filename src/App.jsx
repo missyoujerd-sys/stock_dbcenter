@@ -20,19 +20,42 @@ import FloatingChat from './components/FloatingChat';
 import InternalRepair from './pages/repair/InternalRepair';
 import JobSearch from './pages/repair/JobSearch';
 import QrAutoLogin from './pages/QrAutoLogin';
+import { DeviceVerificationGate } from './components/DeviceVerificationGate';
 
 import ErrorBoundary from './components/ErrorBoundary';
 
+function DeviceCheckSpinner() {
+  return (
+    <div className="min-h-screen min-h-[100dvh] bg-gradient-to-br from-[#071426] via-[#0d2240] to-[#08241d] flex items-center justify-center p-4 font-['Prompt']">
+      <div className="rounded-3xl bg-white/10 backdrop-blur-md border border-amber-300/40 px-8 py-7 text-center text-white shadow-2xl space-y-3">
+        <div className="w-10 h-10 mx-auto border-4 border-amber-300/30 border-t-amber-300 rounded-full animate-spin" />
+        <div className="text-sm font-black tracking-wide">กำลังตรวจสอบสถานะอุปกรณ์...</div>
+      </div>
+    </div>
+  );
+}
+
 function PrivateRoute({ children }) {
-  const { currentUser } = useAuth();
-  return currentUser ? <Layout>{children}</Layout> : <Navigate to="/login" />;
+  const { currentUser, isDeviceVerified, deviceLoading } = useAuth();
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (deviceLoading) return <DeviceCheckSpinner />;
+  if (!isDeviceVerified) return <DeviceVerificationGate />;
+  return <Layout>{children}</Layout>;
 }
 
 function AdminRoute({ children }) {
-  const { currentUser, isAdmin_2 } = useAuth();
-  if (!currentUser) return <Navigate to="/login" />;
+  const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading } = useAuth();
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (deviceLoading) return <DeviceCheckSpinner />;
+  if (!isDeviceVerified) return <DeviceVerificationGate />;
   if (!isAdmin_2) return <Navigate to="/job-search" replace />;
   return <Layout>{children}</Layout>;
+}
+
+function VerifiedFloatingChat() {
+  const { currentUser, isDeviceVerified } = useAuth();
+  if (!currentUser || !isDeviceVerified) return null;
+  return <FloatingChat />;
 }
 
 function DefaultFallbackRoute() {
@@ -133,8 +156,8 @@ function App() {
           } />
           <Route path="*" element={<DefaultFallbackRoute />} />
         </Routes>
-        {/* Floating Chat Bubble - available on all authenticated pages */}
-        <FloatingChat />
+        {/* Floating Chat Bubble - available on all authenticated & verified devices */}
+        <VerifiedFloatingChat />
           </AuthProvider>
         </ThemeProvider>
       </Router>

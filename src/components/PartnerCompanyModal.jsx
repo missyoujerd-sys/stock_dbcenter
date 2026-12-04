@@ -93,6 +93,13 @@ export default function PartnerCompanyModal({
                     {/* Top Gloss Shine */}
                     <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-black/20 pointer-events-none" />
 
+                    {/* Official Partner ID Pill */}
+                    {company.partnerId && (
+                      <span className="relative z-10 px-2 py-0.5 mb-1.5 rounded-full bg-slate-950/55 border border-amber-300/70 text-amber-200 font-mono text-[10px] font-black tracking-wider shadow-2xs">
+                        {company.partnerId}
+                      </span>
+                    )}
+
                     {/* Full-Bleed Rounded Logo Tile */}
                     <div className="relative z-10 w-16 h-16 rounded-2xl overflow-hidden shadow-lg border-2 border-white/90 flex items-center justify-center p-0 group-hover:scale-105 transition-transform">
                       <CompanyEmblem company={company} />
