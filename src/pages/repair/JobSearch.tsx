@@ -754,117 +754,72 @@ export default function JobSearch() {
               </div>
             </div>
 
-            {/* Right-Aligned Enlarged Partner Company Logo + Name Pill + Live Sync & Controls */}
-            <div className="relative z-10 w-full lg:w-auto flex flex-col sm:flex-row sm:items-center justify-between lg:justify-end gap-2.5 sm:gap-3.5 shrink-0 lg:ml-auto">
+            {/* Right-Aligned Partner Company + Operator Name + MAC Address Card (+ Admin Settings) */}
+            <div className="relative z-10 w-full lg:w-auto flex flex-col sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 shrink-0 lg:ml-auto">
               {partnerCompany && (
                 <div
                   title={`${partnerCompany.partnerId ? `[${partnerCompany.partnerId}] ` : ''}${partnerCompany.name}`}
-                  className="relative flex flex-col gap-2 shrink-0 bg-slate-950/45 w-full sm:w-auto sm:min-w-[255px] px-3 py-2.5 rounded-2xl border border-amber-300/50 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.52)] backdrop-blur-xs"
+                  className="relative flex flex-col gap-2 shrink-0 bg-slate-950/50 w-full sm:w-auto sm:min-w-[275px] px-3.5 py-2.5 rounded-2xl border border-amber-300/55 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.52)] backdrop-blur-xs"
                 >
-                  {/* Top Status Bar: Active Company Notice + Partner ID */}
-                  <div className="flex items-center justify-between gap-2">
+                  {/* Top Bar: Operator Tag + Partner ID */}
+                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-white/10">
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 text-[10px] font-extrabold leading-tight whitespace-nowrap">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                       <span>ชื่อผู้ใช้งาน</span>
                     </span>
                     {partnerCompany.partnerId && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80 shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[10px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80 shrink-0">
                         {partnerCompany.partnerId}
                       </span>
                     )}
                   </div>
 
-                  {/* Emblem + Operator Name (Mark 1) + MAC Address */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10 shrink-0">
+                  {/* Emblem + Operator Name + MAC Address Label & Value */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 rounded-xl overflow-hidden shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10 shrink-0">
                       <CompanyEmblem company={partnerCompany} size="md" />
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col gap-1">
-                      <div className="inline-flex items-center gap-1.5 text-[#fef08a] text-xs sm:text-[13px] font-black leading-tight min-w-0">
-                        <User size={12} className="text-amber-300 shrink-0" />
+                      <div className="inline-flex items-center gap-1.5 text-[#fef08a] text-[13px] sm:text-sm font-black leading-tight min-w-0">
+                        <User size={13} className="text-amber-300 shrink-0" />
                         <span className="truncate">
                           {deviceInfo?.userName || currentUser?.displayName || partnerCompany.name}
                         </span>
                       </div>
                       {(deviceInfo?.macAddress || deviceInfo?.deviceId) && (
-                        <code className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-200 font-mono text-[10.5px] sm:text-[11px] font-extrabold tracking-wide leading-tight w-fit max-w-full truncate">
-                          <Lock size={9.5} className="text-sky-300 shrink-0" />
-                          <span className="truncate">
-                            {deviceInfo?.macAddress
-                              ? deviceInfo.macAddress
-                              : `${deviceInfo.deviceId.slice(0, 8)}...${deviceInfo.deviceId.slice(-4)}`}
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <span className="text-[9.5px] font-bold uppercase tracking-wider text-sky-300/90 leading-none">
+                            {deviceInfo?.macAddress ? 'MAC Address' : 'Device UUID'}
                           </span>
-                        </code>
+                          <code className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-sky-100 font-mono text-[11px] font-extrabold tracking-wider leading-tight w-fit max-w-full truncate">
+                            <Lock size={10} className="text-sky-300 shrink-0" />
+                            <span className="truncate">
+                              {deviceInfo?.macAddress
+                                ? deviceInfo.macAddress
+                                : `${deviceInfo.deviceId.slice(0, 8)}...${deviceInfo.deviceId.slice(-4)}`}
+                            </span>
+                          </code>
+                        </div>
                       )}
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-                <div
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold border whitespace-nowrap transition-all ${
-                    checkingFirebase
-                      ? 'bg-amber-500/25 text-amber-100 border-amber-300/60'
-                      : firebaseConnected
-                      ? 'bg-emerald-500/20 text-emerald-100 border-emerald-400/50'
-                      : firebaseConnError
-                      ? 'bg-rose-500/25 text-rose-100 border-rose-400/60'
-                      : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
-                  }`}
+              {isAdmin_2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApiTestResult(null);
+                    setDraftApiConfig(apiConfig);
+                    setShowApiModal(true);
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 shadow-md hover:brightness-105 transition-all cursor-pointer border-0 whitespace-nowrap self-end sm:self-center"
                 >
-                  {checkingFirebase ? (
-                    <RefreshCw size={12} className="text-amber-300 animate-spin shrink-0" />
-                  ) : (
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        firebaseConnected
-                          ? 'bg-emerald-400 animate-pulse'
-                          : firebaseConnError
-                          ? 'bg-rose-400'
-                          : 'bg-amber-400'
-                      }`}
-                    />
-                  )}
-                  <span>
-                    {checkingFirebase
-                      ? 'รอสักครู่'
-                      : firebaseConnected
-                      ? 'เชื่อมต่อฐานข้อมูลสำเร็จ'
-                      : firebaseConnError
-                      ? 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ'
-                      : 'กำลังเชื่อมต่อฐานข้อมูล...'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={loading || checkingFirebase}
-                    onClick={handleCheckFirebaseConnection}
-                    className="flex items-center justify-center p-2.5 rounded-xl text-xs font-bold bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-65 disabled:cursor-wait border border-white/20 shrink-0"
-                    title={checkingFirebase || loading ? 'รอสักครู่ กำลังตรวจสอบการเชื่อมต่อ...' : 'ตรวจสอบการเชื่อมต่อฐานข้อมูล'}
-                    aria-busy={checkingFirebase || loading}
-                  >
-                    <RefreshCw size={16} className={checkingFirebase || loading ? 'animate-spin text-amber-300' : ''} />
-                  </button>
-
-                  {isAdmin_2 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setApiTestResult(null);
-                        setDraftApiConfig(apiConfig);
-                        setShowApiModal(true);
-                      }}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 shadow-md hover:brightness-105 transition-all cursor-pointer border-0 whitespace-nowrap"
-                    >
-                      <Settings size={14} />
-                      <span>ตั้งค่า API</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+                  <Settings size={14} />
+                  <span>ตั้งค่า API</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -927,17 +882,68 @@ export default function JobSearch() {
             </div>
           </form>
 
-          {/* Official Government Footer Strip inside Card */}
-          <div className="px-6 sm:px-8 py-3.5 bg-gradient-to-r from-slate-50 via-blue-50/40 to-emerald-50/40 dark:from-slate-900/90 dark:via-slate-900 dark:to-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+          {/* Official Government Footer Strip inside Card (with compact Live DB Status + Refresh) */}
+          <div className="px-4 sm:px-8 py-3 bg-gradient-to-r from-slate-50 via-blue-50/40 to-emerald-50/40 dark:from-slate-900/90 dark:via-slate-900 dark:to-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5">
             <div className="flex items-center gap-3">
               <img
                 src="/cnkp-logo-horizontal.png"
                 alt="โรงพยาบาลนครพิงค์"
-                className="h-7 object-contain opacity-90"
+                className="h-6 sm:h-7 object-contain opacity-90"
               />
             </div>
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wide text-center sm:text-right">
-              กระทรวงสาธารณสุข • โรงพยาบาลนครพิงค์ จังหวัดเชียงใหม่
+
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wide">
+                กระทรวงสาธารณสุข • โรงพยาบาลนครพิงค์ จังหวัดเชียงใหม่
+              </span>
+
+              <div className="inline-flex items-center gap-1.5">
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border whitespace-nowrap transition-all ${
+                    checkingFirebase
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300/80'
+                      : firebaseConnected
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300/80'
+                      : firebaseConnError
+                      ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-300/80'
+                      : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300/70'
+                  }`}
+                >
+                  {checkingFirebase ? (
+                    <RefreshCw size={10} className="text-amber-600 animate-spin shrink-0" />
+                  ) : (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        firebaseConnected
+                          ? 'bg-emerald-500 animate-pulse'
+                          : firebaseConnError
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
+                      }`}
+                    />
+                  )}
+                  <span>
+                    {checkingFirebase
+                      ? 'รอสักครู่'
+                      : firebaseConnected
+                      ? 'เชื่อมต่อฐานข้อมูลสำเร็จ'
+                      : firebaseConnError
+                      ? 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ'
+                      : 'กำลังเชื่อมต่อฐานข้อมูล...'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading || checkingFirebase}
+                  onClick={handleCheckFirebaseConnection}
+                  className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-60 border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
+                  title={checkingFirebase || loading ? 'รอสักครู่ กำลังตรวจสอบการเชื่อมต่อ...' : 'ตรวจสอบการเชื่อมต่อฐานข้อมูล'}
+                  aria-busy={checkingFirebase || loading}
+                >
+                  <RefreshCw size={12} className={checkingFirebase || loading ? 'animate-spin text-amber-500' : ''} />
+                </button>
+              </div>
             </div>
           </div>
         </div>

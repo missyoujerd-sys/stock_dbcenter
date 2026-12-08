@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword, updatePassword, signOut } from 'firebase/auth';
+import { ref, get, onValue, set } from 'firebase/database';
 import {
   QrCode,
   Download,
@@ -16,8 +19,16 @@ import {
   ScanLine,
   UserCheck,
   AlertTriangle,
+  KeyRound,
+  Loader2,
+  CheckCircle2,
 } from 'lucide-react';
-import { buildAutoLoginUrl } from '../utils/autoLoginQr';
+import { buildAutoLoginUrl, encodeAutoLoginToken } from '../utils/autoLoginQr';
+import { db, firebaseConfig } from '../firebase';
+import { useAuth } from '../contexts/AuthContext';
+
+const DEFAULT_QR_USER = 'itt';
+const DEFAULT_QR_PASS = 'ittitt12345678';
 
 const THEMES = {
   gold: {
@@ -62,15 +73,139 @@ const THEMES = {
 };
 
 export default function QrAutoLogin() {
+  const { currentUser, isAdmin_2 } = useAuth();
   const posterRef = useRef(null);
   const [baseUrl, setBaseUrl] = useState(() => window.location.origin);
-  const [username, setUsername] = useState('itt');
-  const [password, setPassword] = useState('itt123456');
+  const [username, setUsername] = useState(DEFAULT_QR_USER);
+  const [password, setPassword] = useState(DEFAULT_QR_PASS);
+  const [savedPassword, setSavedPassword] = useState(DEFAULT_QR_PASS);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [showCurrentPwdInput, setShowCurrentPwdInput] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [pwdStatus, setPwdStatus] = useState(null);
   const [themeKey, setThemeKey] = useState('gold');
   const [showPasswordOnCard, setShowPasswordOnCard] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    const cfgRef = ref(db, 'settings/qrAutoLogin');
+    const unsub = onValue(cfgRef, (snap) => {
+      if (!snap.exists()) return;
+      const val = snap.val() || {};
+      if (val.username) setUsername(String(val.username));
+      if (val.password) {
+        setPassword(String(val.password));
+        setSavedPassword(String(val.password));
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const handleAdminChangeUserPassword = async () => {
+    if (!isAdmin_2 || savingPassword) return;
+    const cleanUser = username.trim();
+    if (!cleanUser) {
+      setPwdStatus({ ok: false, msg: 'กรุณาระบุชื่อ User สำหรับ Auto-Login' });
+      return;
+    }
+    if (!password || password.length < 6) {
+      setPwdStatus({ ok: false, msg: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' });
+      return;
+    }
+
+    const email = cleanUser.includes('@') ? cleanUser : `${cleanUser}@nkp.com`;
+
+    setSavingPassword(true);
+    setPwdStatus(null);
+    let secondaryApp = null;
+    try {
+      // Read authoritative current password from Firebase RTDB first
+      let firebaseStoredPwd = '';
+      try {
+        const latestSnap = await get(ref(db, 'settings/qrAutoLogin'));
+        if (latestSnap.exists()) {
+          firebaseStoredPwd = String(latestSnap.val()?.password || '').trim();
+        }
+      } catch {
+        // Fallback to local state if RTDB read fails
+      }
+
+      const authCurrentPwd = (currentPasswordInput || firebaseStoredPwd || savedPassword || '').trim();
+      if (!authCurrentPwd) {
+        setShowCurrentPwdInput(true);
+        setPwdStatus({ ok: false, msg: 'กรุณาระบุรหัสผ่านเดิมของ User เพื่อยืนยันการเปลี่ยนใน Firebase Auth' });
+        setSavingPassword(false);
+        return;
+      }
+
+      secondaryApp = initializeApp(firebaseConfig, `qr-pwd-updater-${Date.now()}`);
+      const secondaryAuth = getAuth(secondaryApp);
+      const cred = await signInWithEmailAndPassword(secondaryAuth, email, authCurrentPwd);
+      await updatePassword(cred.user, password);
+      await signOut(secondaryAuth).catch(() => {});
+
+      const nowIso = new Date().toISOString();
+      const qrToken = encodeAutoLoginToken(cleanUser, password);
+      await Promise.all([
+        set(ref(db, 'settings/qrAutoLogin'), {
+          username: cleanUser,
+          password,
+          updatedAt: nowIso,
+          updatedBy: currentUser?.email || 'admin',
+        }),
+        set(ref(db, 'settings/qrAutoLoginPublic'), {
+          token: qrToken,
+          updatedAt: nowIso,
+        }),
+      ]);
+
+      // Best-effort auto-sync fallback constants in source code when running locally
+      let syncedCode = false;
+      try {
+        const syncRes = await fetch('/api/sync-qr-credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: cleanUser, password }),
+        });
+        if (syncRes.ok) {
+          const syncJson = await syncRes.json();
+          syncedCode = Boolean(syncJson?.ok);
+        }
+      } catch {
+        // Production static host (e.g. Vercel) relies on Firebase RTDB sync directly
+      }
+
+      setSavedPassword(password);
+      setCurrentPasswordInput('');
+      setShowCurrentPwdInput(false);
+      setPwdStatus({
+        ok: true,
+        msg: syncedCode
+          ? `เปลี่ยนรหัสผ่านบัญชี ${cleanUser} บน Firebase และอัปเดตโค้ด + QR Code เรียบร้อยแล้ว`
+          : `เปลี่ยนรหัสผ่านบัญชี ${cleanUser} บน Firebase และอัปเดต QR Code เรียบร้อยแล้ว`,
+      });
+    } catch (err) {
+      const code = err?.code || '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        setShowCurrentPwdInput(true);
+        setPwdStatus({
+          ok: false,
+          msg: 'รหัสผ่านเดิมของ User ไม่ถูกต้อง กรุณากรอกรหัสผ่านเดิมด้านล่างแล้วกดบันทึกอีกครั้ง',
+        });
+      } else if (code === 'auth/weak-password') {
+        setPwdStatus({ ok: false, msg: 'รหัสผ่านใหม่คาดเดาง่ายเกินไป (ต้องมีอย่างน้อย 6 ตัวอักษร)' });
+      } else {
+        setPwdStatus({ ok: false, msg: err?.message || 'ไม่สามารถเปลี่ยนรหัสผ่าน User ได้' });
+      }
+    } finally {
+      if (secondaryApp) {
+        await deleteApp(secondaryApp).catch(() => {});
+      }
+      setSavingPassword(false);
+    }
+  };
 
   const theme = THEMES[themeKey] || THEMES.gold;
 
@@ -437,6 +572,54 @@ export default function QrAutoLogin() {
               />
               แสดงรหัสผ่านบนป้าย QR (ปิดไว้จะปลอดภัยกว่าเมื่อนำไปติดหน้างาน)
             </label>
+
+            {isAdmin_2 && (
+              <div className="rounded-2xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-300/75 dark:border-amber-700/50 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                    <KeyRound size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>สิทธิ์ Admin: เปลี่ยนรหัสผ่านบัญชี User</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingPassword}
+                    onClick={handleAdminChangeUserPassword}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white text-xs font-black border-0 shadow-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {savingPassword ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} />}
+                    <span>{savingPassword ? 'กำลังบันทึก...' : 'บันทึกรหัสผ่าน User'}</span>
+                  </button>
+                </div>
+
+                {showCurrentPwdInput && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-amber-900 dark:text-amber-200 mb-1">
+                      รหัสผ่านเดิมของ {username} (เพื่อยืนยันสิทธิ์เปลี่ยนรหัสผ่าน)
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPasswordInput}
+                      onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                      placeholder="กรอกรหัสผ่านปัจจุบันของ User"
+                      className="w-full px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-mono outline-none focus:border-amber-500"
+                    />
+                  </div>
+                )}
+
+                {pwdStatus && (
+                  <div
+                    className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl border ${
+                      pwdStatus.ok
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {pwdStatus.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertTriangle size={14} className="shrink-0" />}
+                    <span>{pwdStatus.msg}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Primary Export & Action Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">

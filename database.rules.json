@@ -29,6 +29,12 @@
             ".read": true,
             ".write": true
         },
+        "settings": {
+            "qrAutoLoginPublic": {
+                ".read": true,
+                ".write": "auth != null"
+            }
+        },
         "stocks": {
             ".indexOn": [
                 "status"
