@@ -1,4 +1,6 @@
 import os from 'os'
+import fs from 'fs'
+import path from 'path'
 import dns from 'dns'
 import { execFile } from 'child_process'
 import { defineConfig } from 'vite'
@@ -207,8 +209,85 @@ async function resolveLanClientHostname(remoteAddress = '') {
   return null
 }
 
+function escapeSingleQuotedLiteral(str = '') {
+  return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}
+
+function updateSourceQrDefaults(username, password) {
+  const safeUser = escapeSingleQuotedLiteral(username)
+  const safePass = escapeSingleQuotedLiteral(password)
+  const updatedFiles = []
+
+  const loginPath = path.resolve(process.cwd(), 'src/pages/Login.jsx')
+  if (fs.existsSync(loginPath)) {
+    let loginCode = fs.readFileSync(loginPath, 'utf8')
+    const nextLogin = loginCode
+      .replace(
+        /const DEFAULT_QR_CREDS = \{ username: '[^']*', password: '[^']*' \};/,
+        `const DEFAULT_QR_CREDS = { username: '${safeUser}', password: '${safePass}' };`
+      )
+    if (nextLogin !== loginCode) {
+      fs.writeFileSync(loginPath, nextLogin, 'utf8')
+      updatedFiles.push('src/pages/Login.jsx')
+    }
+  }
+
+  const qrPath = path.resolve(process.cwd(), 'src/pages/QrAutoLogin.jsx')
+  if (fs.existsSync(qrPath)) {
+    let qrCode = fs.readFileSync(qrPath, 'utf8')
+    const nextQr = qrCode
+      .replace(
+        /const DEFAULT_QR_USER = '[^']*';/,
+        `const DEFAULT_QR_USER = '${safeUser}';`
+      )
+      .replace(
+        /const DEFAULT_QR_PASS = '[^']*';/,
+        `const DEFAULT_QR_PASS = '${safePass}';`
+      )
+    if (nextQr !== qrCode) {
+      fs.writeFileSync(qrPath, nextQr, 'utf8')
+      updatedFiles.push('src/pages/QrAutoLogin.jsx')
+    }
+  }
+
+  return updatedFiles
+}
+
 async function localDeviceInfoMiddleware(req, res, next) {
   const pathname = String(req.url || '').split('?')[0]
+  if (pathname === '/api/sync-qr-credentials' && req.method === 'POST') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-store')
+    if (!isSameMachineAddress(req.socket?.remoteAddress)) {
+      res.statusCode = 403
+      res.end(JSON.stringify({ ok: false, error: 'Forbidden' }))
+      return
+    }
+    let rawBody = ''
+    req.on('data', (chunk) => {
+      rawBody += chunk
+      if (rawBody.length > 4096) rawBody = rawBody.slice(0, 4096)
+    })
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(rawBody || '{}')
+        const u = String(parsed.username || '').trim()
+        const p = String(parsed.password || '')
+        if (!u || !p) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ ok: false, error: 'Missing credentials' }))
+          return
+        }
+        const updatedFiles = updateSourceQrDefaults(u, p)
+        res.end(JSON.stringify({ ok: true, updatedFiles }))
+      } catch (err) {
+        res.statusCode = 500
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Sync failed' }))
+      }
+    })
+    return
+  }
+
   if (pathname !== '/api/system-device-info') return next()
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')

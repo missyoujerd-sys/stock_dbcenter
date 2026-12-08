@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Form, Button, Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
-import { ref, get, update } from 'firebase/database';
+import { ref, get, onValue, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
 import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Pencil, User } from 'lucide-react';
@@ -17,6 +17,8 @@ import {
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 
+const DEFAULT_QR_CREDS = { username: 'itt', password: 'ittitt12345678' };
+
 export default function Login() {
     let userRef = useRef();
     const passwordRef = useRef();
@@ -30,6 +32,7 @@ export default function Login() {
     const [showPartnerModal, setShowPartnerModal] = useState(false);
     const [showStaffLogin, setShowStaffLogin] = useState(false);
     const [pendingQrCreds, setPendingQrCreds] = useState(null);
+    const [firebaseQrCreds, setFirebaseQrCreds] = useState(DEFAULT_QR_CREDS);
     const [selectingCompanyId, setSelectingCompanyId] = useState(null);
     const [partnerModalError, setPartnerModalError] = useState('');
     const [autoLoginState, setAutoLoginState] = useState({
@@ -146,9 +149,31 @@ export default function Login() {
         }
     }
 
-    // Generate QR Code directly on Login page for partner auto-login (user: itt / ittitt12345678)
+    // Sync latest QR Auto-Login credentials from Firebase (primary source of truth)
     useEffect(() => {
-        const qrTarget = buildAutoLoginUrl(window.location.origin, 'itt', 'ittitt12345678');
+        const publicRef = ref(db, 'settings/qrAutoLoginPublic');
+        const unsub = onValue(
+            publicRef,
+            (snap) => {
+                if (!snap.exists()) return;
+                const token = snap.val()?.token;
+                const decoded = decodeAutoLoginToken(token);
+                if (decoded?.username && decoded?.password) {
+                    setFirebaseQrCreds(decoded);
+                }
+            },
+            () => {}
+        );
+        return () => unsub();
+    }, []);
+
+    // Generate QR Code directly on Login page using Firebase credentials
+    useEffect(() => {
+        const qrTarget = buildAutoLoginUrl(
+            window.location.origin,
+            firebaseQrCreds.username,
+            firebaseQrCreds.password
+        );
         QRCode.toDataURL(qrTarget, {
             width: 640,
             margin: 1,
@@ -160,7 +185,7 @@ export default function Login() {
         })
             .then(setLoginQrUrl)
             .catch((err) => console.error('Login QR error:', err));
-    }, []);
+    }, [firebaseQrCreds.username, firebaseQrCreds.password]);
 
     // Auto-Login redirect when revisiting /login with active persisted session & no ?qr= override
     useEffect(() => {
@@ -193,7 +218,7 @@ export default function Login() {
     }, [searchParams]);
 
     async function handleSelectPartnerAndLogin(company) {
-        const creds = pendingQrCreds || { username: 'itt', password: 'ittitt12345678' };
+        const creds = pendingQrCreds || firebaseQrCreds;
         setSelectingCompanyId(company.id);
         setPartnerModalError('');
 
@@ -276,7 +301,7 @@ export default function Login() {
     }
 
     function handleOpenQrPartnerLogin() {
-        setPendingQrCreds({ username: 'itt', password: 'itt123456' });
+        setPendingQrCreds(firebaseQrCreds);
         setPartnerModalError('');
         setShowPartnerModal(true);
     }

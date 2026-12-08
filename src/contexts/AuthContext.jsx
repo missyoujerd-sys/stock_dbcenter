@@ -24,6 +24,7 @@ import {
     saveLockedMacAddress,
     saveMobileBrand,
     saveOperatorName,
+    clearOperatorSessionData,
 } from '../utils/deviceHelper';
 
 const AuthContext = createContext();
@@ -106,10 +107,24 @@ export function AuthProvider({ children }) {
         }
     }, [deviceInfo?.deviceId]);
 
-    function logout() {
+    async function logout() {
+        const activeUser = auth.currentUser;
+        const activeDeviceId = deviceInfo?.deviceId;
+        if (activeUser && activeDeviceId) {
+            await update(ref(db, `users/${activeUser.uid}/trusted_devices/${activeDeviceId}`), {
+                verified: false,
+                userName: '',
+            }).catch(() => {});
+        }
         clearStoredPartnerCompany();
+        clearOperatorSessionData();
+        lastLoginStampedRef.current = '';
         setPartnerCompany(null);
         setIsDeviceVerified(false);
+        setDeviceInfo((prev) => ({
+            ...prev,
+            userName: '',
+        }));
         return signOut(auth);
     }
 

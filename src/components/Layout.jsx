@@ -103,11 +103,15 @@ export default function Layout({ children }) {
     }
   }
 
-  // --- ตั้งเวลาออกโปรแกรมอัตโนมัติเมื่อไม่มีการใช้งาน (Auto Logout) ---
+  // --- ตั้งเวลาออกโปรแกรมอัตโนมัติเมื่อไม่มีการใช้งาน (Auto Logout ทุก 1 นาที) ---
   const performAutoLogout = React.useCallback(async () => {
+    setShowLogoutWarning(false);
+    showLogoutWarningRef.current = false;
+    if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
     try {
       await logout();
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch (err) {
       console.error("Auto logout failed", err);
     }
@@ -132,7 +136,7 @@ export default function Layout({ children }) {
           performAutoLogout();
         }
       }, 1000);
-    }, 15 * 60 * 1000); // ตั้งค่า 15 นาที
+    }, 50 * 1000); // ไม่เคลื่อนไหว 50 วินาที + นับถอยหลัง 10 วินาที = Sign Out ครบ 1 นาที
   }, [performAutoLogout]);
 
   const extendSession = React.useCallback(() => {
@@ -680,19 +684,7 @@ export default function Layout({ children }) {
                 </button>
               </div>
             )}
-            {isAdmin_2 && (
-              <>
-                <HospitalDeviceNotifications enableToast />
-                <Link
-                  to="/qr-login"
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/35 text-xs font-extrabold no-underline transition-all shadow-sm"
-                  title="QR Code สำหรับ Auto-Login (User)"
-                >
-                  <QrCode size={16} />
-                  <span>QR User</span>
-                </Link>
-              </>
-            )}
+            {isAdmin_2 && <HospitalDeviceNotifications enableToast />}
             <ThemeToggle />
           </div>
         </div>

@@ -3,7 +3,7 @@ import { db } from '../firebase';
 import { ref, onValue, remove, update, set } from 'firebase/database';
 import { Table, Card, Row, Col, Badge, Button, Form, Modal } from 'react-bootstrap';
 import { decryptData } from '../utils/encryption';
-import { FaWarehouse, FaSearch, FaHome, FaTruck, FaTrash, FaUndo, FaPrint, FaSync } from 'react-icons/fa';
+import { FaWarehouse, FaSearch, FaHome, FaTruck, FaTrash, FaUndo, FaPrint, FaSync, FaQrcode } from 'react-icons/fa';
 import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { useNavigate } from 'react-router-dom';
@@ -356,6 +356,18 @@ export default function Inventory() {
                             >
                                 <FaTrash style={{ display: 'none' }} /> เปลี่ยนรหัสผ่านคลัง
                             </button>
+                            {isAdmin_2 && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-warning d-inline-flex align-items-center gap-1"
+                                    style={{ marginLeft: '10px', borderRadius: '10px', fontWeight: 'bold', color: '#0b2545' }}
+                                    onClick={() => navigate('/qr-login')}
+                                    title="QR Code สำหรับ Auto-Login (User) และเปลี่ยนรหัสผ่าน User"
+                                >
+                                    <FaQrcode size={13} />
+                                    <span>QR User</span>
+                                </button>
+                            )}
                         </>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginLeft: 'auto' }}>

@@ -174,6 +174,15 @@ export function saveOperatorName(name) {
   }
 }
 
+export function clearOperatorSessionData() {
+  try {
+    localStorage.removeItem(OPERATOR_NAME_STORAGE_KEY);
+    localStorage.removeItem(MOBILE_BRAND_STORAGE_KEY);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export function getSavedMobileBrand() {
   try {
     const stored = (localStorage.getItem(MOBILE_BRAND_STORAGE_KEY) || '').trim();
