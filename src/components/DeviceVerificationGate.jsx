@@ -7,6 +7,7 @@ import {
   Loader2,
   Lock,
   Monitor,
+  Pencil,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -22,6 +23,7 @@ export function DeviceVerificationGate() {
   const { currentUser, isAdmin_2, partnerCompany, deviceInfo, trustCurrentDevice, deviceError } = useAuth();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
   const [computerNameInput, setComputerNameInput] = useState(deviceInfo?.computerName || '');
+  const [editingComputerName, setEditingComputerName] = useState(false);
   const [detecting, setDetecting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
@@ -65,17 +67,16 @@ export function DeviceVerificationGate() {
     : '';
 
   const lockedDeviceName = accurateInfo?.accurateDeviceName || deviceInfo.friendlyName;
-  const isComputerNameLocked = Boolean(
-    accurateInfo?.computerNameAuto ||
-    accurateInfo?.computerName ||
-    accurateInfo?.deviceType !== 'desktop'
+  const isComputerNameAutoLocked = Boolean(accurateInfo?.computerNameAuto || accurateInfo?.deviceType !== 'desktop');
+  const showComputerNameBadge = Boolean(
+    isComputerNameAutoLocked || (!editingComputerName && (computerNameInput || accurateInfo?.computerName))
   );
 
   const handleTrustDevice = async (e) => {
     e.preventDefault();
     if (submitting || detecting) return;
     const cleanComputerName = (computerNameInput || '').trim();
-    if (!isComputerNameLocked && !cleanComputerName) {
+    if (!isComputerNameAutoLocked && !cleanComputerName) {
       setLocalError('กรุณาระบุชื่อเครื่อง (Device Name) เช่น comp_AcerN4640G');
       return;
     }
@@ -148,17 +149,33 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Computer Name (Full computer name from Windows System / Locked) */}
-            {isComputerNameLocked ? (
+            {/* Computer Name (Auto-locked from OS/LAN, or editable on public HTTPS like Vercel) */}
+            {showComputerNameBadge ? (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
                   <Monitor size={12} className="text-amber-300" />
                   <span>ชื่อเครื่อง:</span>
                 </span>
-                <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2 py-0.5 rounded-md border border-amber-300/45 break-all text-right">
-                  <span>{detecting ? '...' : computerNameInput || lockedDeviceName}</span>
-                  <Lock size={10} className="text-amber-300 shrink-0" />
-                </code>
+                <div className="inline-flex items-center gap-1.5 min-w-0 justify-end">
+                  <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2 py-0.5 rounded-md border border-amber-300/45 break-all text-right">
+                    <span>{detecting ? '...' : computerNameInput || lockedDeviceName}</span>
+                    <Lock size={10} className="text-amber-300 shrink-0" />
+                  </code>
+                  {!isComputerNameAutoLocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingComputerName(true);
+                        setLocalError('');
+                      }}
+                      title="แก้ไขชื่อเครื่อง"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-[10.5px] font-bold cursor-pointer shrink-0"
+                    >
+                      <Pencil size={10} />
+                      <span>แก้ไข</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-1.5 pt-0.5">
@@ -167,11 +184,22 @@ export function DeviceVerificationGate() {
                     <Monitor size={12} className="text-amber-300" />
                     <span>ชื่อเครื่อง (Device Name):</span>
                   </label>
-                  <span className="text-[10px] text-slate-400 font-semibold">บันทึกถาวร</span>
+                  {editingComputerName && (computerNameInput || '').trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditingComputerName(false)}
+                      className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                    >
+                      ตกลง
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 font-semibold">บันทึกถาวร</span>
+                  )}
                 </div>
                 <input
                   id="nkp-gate-computer-name"
                   type="text"
+                  autoFocus={editingComputerName}
                   value={computerNameInput}
                   onChange={(e) => {
                     setComputerNameInput(e.target.value);

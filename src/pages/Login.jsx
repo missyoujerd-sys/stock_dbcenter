@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { ref, get, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Monitor } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Monitor, Pencil } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
 import { detectAccurateDeviceInfo, getAccessTimestampInfo } from '../utils/deviceHelper';
@@ -37,6 +37,7 @@ export default function Login() {
         success: false
     });
     const [computerNameInput, setComputerNameInput] = useState('');
+    const [editingComputerName, setEditingComputerName] = useState(false);
     const [confirmingDevice, setConfirmingDevice] = useState(false);
     const [confirmError, setConfirmError] = useState('');
     const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
@@ -197,6 +198,7 @@ export default function Login() {
                 (detectedDevice?.deviceType !== 'desktop' ? detectedDevice?.accurateDeviceName || '' : '');
 
             setComputerNameInput(initialComputerName);
+            setEditingComputerName(false);
             setConfirmError('');
             setAutoLoginState({
                 active: true,
@@ -220,7 +222,7 @@ export default function Login() {
     async function handleConfirmDeviceAndEnter() {
         if (confirmingDevice) return;
         const dev = autoLoginState.device;
-        const needsManualComputerName = dev?.deviceType === 'desktop' && !dev?.computerNameAuto && !dev?.computerName;
+        const needsManualComputerName = dev?.deviceType === 'desktop' && !dev?.computerNameAuto && (!dev?.computerName || editingComputerName);
         const cleanComputerName = (computerNameInput || '').trim();
 
         if (needsManualComputerName && !cleanComputerName) {
@@ -402,29 +404,58 @@ export default function Login() {
                             </span>
                         </div>
 
-                        {/* Computer Name (Full computer name from Windows System / Locked) */}
-                        {autoLoginState.device?.computerNameAuto || autoLoginState.device?.computerName || autoLoginState.device?.deviceType !== 'desktop' ? (
+                        {/* Computer Name (Auto-locked from OS/LAN, or editable on public HTTPS like Vercel) */}
+                        {(autoLoginState.device?.computerNameAuto || (!editingComputerName && (computerNameInput || autoLoginState.device?.computerName)) || autoLoginState.device?.deviceType !== 'desktop') ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                 <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
                                     <Monitor size={12} color="#fbbf24" /> ชื่อเครื่อง:
                                 </span>
-                                <code style={{
-                                    color: '#fef08a',
-                                    background: 'rgba(251,191,36,0.14)',
-                                    border: '1px solid rgba(251,191,36,0.45)',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.76rem',
-                                    fontWeight: 800,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '5px',
-                                    wordBreak: 'break-all',
-                                    textAlign: 'right',
-                                }}>
-                                    <span>{computerNameInput || autoLoginState.device?.computerName || autoLoginState.device?.accurateDeviceName}</span>
-                                    <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
-                                </code>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', minWidth: 0 }}>
+                                    <code style={{
+                                        color: '#fef08a',
+                                        background: 'rgba(251,191,36,0.14)',
+                                        border: '1px solid rgba(251,191,36,0.45)',
+                                        padding: '2px 8px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.76rem',
+                                        fontWeight: 800,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        wordBreak: 'break-all',
+                                        textAlign: 'right',
+                                    }}>
+                                        <span>{computerNameInput || autoLoginState.device?.computerName || autoLoginState.device?.accurateDeviceName}</span>
+                                        <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                    </code>
+                                    {!autoLoginState.device?.computerNameAuto && autoLoginState.device?.deviceType === 'desktop' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setEditingComputerName(true);
+                                                setConfirmError('');
+                                            }}
+                                            title="แก้ไขชื่อเครื่อง"
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px',
+                                                padding: '3px 7px',
+                                                borderRadius: '6px',
+                                                background: 'rgba(255,255,255,0.1)',
+                                                border: '1px solid rgba(255,255,255,0.22)',
+                                                color: '#e2e8f0',
+                                                fontSize: '0.68rem',
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                                flexShrink: 0,
+                                            }}
+                                        >
+                                            <Pencil size={10} />
+                                            <span>แก้ไข</span>
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '2px' }}>
@@ -432,11 +463,31 @@ export default function Login() {
                                     <label htmlFor="nkp-login-computer-name" style={{ color: '#fde68a', fontWeight: 700, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px', margin: 0 }}>
                                         <Monitor size={12} color="#fbbf24" /> ชื่อเครื่อง (Device Name):
                                     </label>
-                                    <span style={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>บันทึกถาวร</span>
+                                    {editingComputerName && (computerNameInput || '').trim() ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingComputerName(false)}
+                                            style={{
+                                                padding: '1px 7px',
+                                                borderRadius: '6px',
+                                                background: 'rgba(16,185,129,0.2)',
+                                                border: '1px solid rgba(52,211,153,0.45)',
+                                                color: '#6ee7b7',
+                                                fontSize: '0.68rem',
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            ตกลง
+                                        </button>
+                                    ) : (
+                                        <span style={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>บันทึกถาวร</span>
+                                    )}
                                 </div>
                                 <input
                                     id="nkp-login-computer-name"
                                     type="text"
+                                    autoFocus={editingComputerName}
                                     value={computerNameInput}
                                     onChange={(e) => {
                                         setComputerNameInput(e.target.value);
