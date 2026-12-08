@@ -148,6 +148,7 @@ export default function QrAutoLogin() {
 
       const nowIso = new Date().toISOString();
       const qrToken = encodeAutoLoginToken(cleanUser, password);
+      const escapedEmail = email.replace(/\./g, ',');
       await Promise.all([
         set(ref(db, 'settings/qrAutoLogin'), {
           username: cleanUser,
@@ -158,6 +159,11 @@ export default function QrAutoLogin() {
         set(ref(db, 'settings/qrAutoLoginPublic'), {
           token: qrToken,
           updatedAt: nowIso,
+        }),
+        set(ref(db, `users_status/${escapedEmail}`), {
+          failedAttempts: 0,
+          locked: false,
+          resetRequested: false,
         }),
       ]);
 

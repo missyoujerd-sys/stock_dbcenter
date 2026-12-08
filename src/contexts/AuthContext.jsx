@@ -25,6 +25,7 @@ import {
     saveMobileBrand,
     saveOperatorName,
     clearOperatorSessionData,
+    validateThaiOperatorName,
 } from '../utils/deviceHelper';
 
 const AuthContext = createContext();
@@ -190,6 +191,13 @@ export function AuthProvider({ children }) {
             (snap) => {
                 if (snap.exists() && snap.val()?.verified === true) {
                     const existing = snap.val();
+                    const isStaffAdmin = isAdmin2Ref.current;
+                    const hasValidThaiOperator = isStaffAdmin || validateThaiOperatorName(existing.userName || '').valid;
+                    if (!hasValidThaiOperator) {
+                        setIsDeviceVerified(false);
+                        setDeviceLoading(false);
+                        return;
+                    }
                     setIsDeviceVerified(true);
                     setDeviceInfo((prev) => {
                         const nextUserName = existing.userName || prev.userName || '';
@@ -346,6 +354,12 @@ export function AuthProvider({ children }) {
             String(opts.userName || '').trim() ||
             String(accurateInfo.userName || '').trim() ||
             String(existingRecord?.userName || '').trim();
+        if (!isStaffAdmin) {
+            const nameCheck = validateThaiOperatorName(resolvedUserName);
+            if (!nameCheck.valid) {
+                throw new Error(nameCheck.reason);
+            }
+        }
         if (resolvedUserName) {
             saveOperatorName(resolvedUserName);
         }
