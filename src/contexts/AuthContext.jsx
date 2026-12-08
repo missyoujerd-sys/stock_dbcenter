@@ -246,8 +246,8 @@ export function AuthProvider({ children }) {
         return () => unsubDevice();
     }, [currentUser, deviceInfo.deviceId]);
 
-    // Save verified device with immutable auto-detected specs + Computer Name to central Hospital DB & Admin Notifications
-    const trustCurrentDevice = useCallback(async (companyOverride = null, manualComputerName = '') => {
+    // Save verified device with immutable auto-detected specs + Computer Name & MAC to central Hospital DB & Admin Notifications
+    const trustCurrentDevice = useCallback(async (companyOverride = null, manualComputerName = '', manualMacAddress = '') => {
         const activeUser = currentUser || auth.currentUser;
         if (!activeUser) return null;
         const accurateInfo = await detectAccurateDeviceInfo();
@@ -299,7 +299,11 @@ export function AuthProvider({ children }) {
             saveLockedComputerName(resolvedComputerName);
         }
 
+        const manualMacClean = normalizeMacAddress(manualMacAddress);
+        const autoMacClean = accurateInfo.macAddressAuto ? normalizeMacAddress(accurateInfo.macAddress) : '';
         const resolvedMacAddress =
+            autoMacClean ||
+            manualMacClean ||
             normalizeMacAddress(accurateInfo.macAddress) ||
             normalizeMacAddress(existingRecord?.macAddress) ||
             '';

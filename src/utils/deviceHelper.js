@@ -94,15 +94,30 @@ function generateUuidFallback() {
   });
 }
 
+export function formatMacInput(value = '') {
+  const hex = String(value || '').replace(/[^0-9a-fA-F]/g, '').toUpperCase().slice(0, 12);
+  const parts = hex.match(/.{1,2}/g);
+  return parts ? parts.join('-') : '';
+}
+
 export function normalizeMacAddress(value = '') {
-  const clean = String(value || '').trim().replace(/:/g, '-').toUpperCase();
-  if (!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(clean)) return '';
-  if (clean === '00-00-00-00-00-00' || clean === 'FF-FF-FF-FF-FF-FF') return '';
-  return clean;
+  const raw = String(value || '').trim();
+  const formatted = /^[0-9a-fA-F]{12}$/.test(raw) ? formatMacInput(raw) : raw.replace(/:/g, '-').toUpperCase();
+  if (!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(formatted)) return '';
+  if (formatted === '00-00-00-00-00-00' || formatted === 'FF-FF-FF-FF-FF-FF') return '';
+  return formatted;
 }
 
 export function getSavedMacAddress() {
   try {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeMacAddress(params.get('mac') || params.get('macAddress') || '');
+      if (fromUrl) {
+        localStorage.setItem(MAC_ADDRESS_STORAGE_KEY, fromUrl);
+        return fromUrl;
+      }
+    }
     const stored = normalizeMacAddress(localStorage.getItem(MAC_ADDRESS_STORAGE_KEY) || '');
     return stored;
   } catch {
@@ -440,6 +455,33 @@ async function fetchLocalSystemDeviceInfo() {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // 3. Local Windows Hospital Device Agent on loopback (works even from public HTTPS like Vercel!)
+  const agentController = new AbortController();
+  const agentTimer = setTimeout(() => agentController.abort(), 750);
+  try {
+    const res = await fetch('http://127.0.0.1:47891/api/system-device-info', {
+      cache: 'no-store',
+      signal: agentController.signal,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const resolvedName = (json?.hostname || json?.computerName || '').trim();
+      const resolvedMac = normalizeMacAddress(json?.macAddress || '');
+      if (json?.available && (resolvedName || resolvedMac)) {
+        return {
+          ...json,
+          computerName: resolvedName,
+          macAddress: resolvedMac,
+          source: json.source || 'local-agent',
+        };
+      }
+    }
+  } catch {
+    // Local agent not installed/running on this PC
+  } finally {
+    clearTimeout(agentTimer);
   }
 
   return null;
