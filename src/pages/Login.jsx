@@ -613,35 +613,47 @@ export default function Login() {
                             </span>
                         </div>
 
-                        {/* Mark 3: Mandatory Operator Name (ชื่อผู้ใช้งาน *) */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '2px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                        {/* Mark 3: Mandatory Thai Operator Name (Mobile-Clean Layout) */}
+                        <div style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '7px',
+                            padding: '10px 11px',
+                            borderRadius: '12px',
+                            background: operatorBlock.blocked ? 'rgba(225,29,72,0.12)' : 'rgba(251,191,36,0.06)',
+                            border: operatorBlock.blocked ? '1px solid rgba(251,113,133,0.45)' : '1px solid rgba(251,191,36,0.22)',
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
                                 <label
                                     htmlFor="nkp-login-operator-name"
                                     style={{
                                         color: '#fde68a',
                                         fontWeight: 800,
-                                        fontSize: '0.78rem',
-                                        display: 'inline-flex',
+                                        fontSize: '0.8rem',
+                                        display: 'flex',
                                         alignItems: 'center',
                                         gap: '5px',
                                         margin: 0,
+                                        whiteSpace: 'nowrap',
+                                        flexShrink: 0,
                                     }}
                                 >
-                                    <User size={13} color="#fbbf24" />
-                                    <span>ชื่อผู้ใช้งาน (ภาษาไทยเท่านั้น)</span>
+                                    <User size={14} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                    <span>ชื่อผู้ใช้งาน</span>
                                     <span style={{ color: '#fb7185', fontWeight: 900, fontSize: '0.95rem', lineHeight: 1 }}>*</span>
                                 </label>
                                 <span style={{
-                                    padding: '1px 7px',
+                                    padding: '2px 8px',
                                     borderRadius: '999px',
                                     background: 'rgba(244,63,94,0.2)',
                                     border: '1px solid rgba(251,113,133,0.55)',
                                     color: '#fecdd3',
-                                    fontSize: '0.66rem',
+                                    fontSize: '0.67rem',
                                     fontWeight: 800,
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0,
                                 }}>
-                                    * บังคับภาษาไทย
+                                    * ภาษาไทยเท่านั้น
                                 </span>
                             </div>
                             <input
@@ -655,18 +667,19 @@ export default function Login() {
                                     setUserNameInput(e.target.value);
                                     if (confirmError) setConfirmError('');
                                 }}
-                                placeholder="ระบุชื่อ-นามสกุล ภาษาไทยเท่านั้น *"
+                                placeholder="ระบุชื่อ-นามสกุล ภาษาไทย *"
                                 autoComplete="name"
                                 style={{
                                     width: '100%',
-                                    padding: '8px 11px',
+                                    padding: '9px 12px',
                                     borderRadius: '10px',
-                                    background: operatorBlock.blocked ? 'rgba(127,29,29,0.35)' : 'rgba(15,23,42,0.88)',
+                                    background: operatorBlock.blocked ? 'rgba(127,29,29,0.35)' : 'rgba(15,23,42,0.9)',
                                     border: operatorBlock.blocked || (confirmError && !validateThaiOperatorName(userNameInput).valid)
                                         ? '1.5px solid #fb7185'
-                                        : '1.5px solid rgba(251,191,36,0.6)',
+                                        : '1.5px solid rgba(251,191,36,0.58)',
                                     color: '#fef08a',
-                                    fontSize: '0.82rem',
+                                    fontSize: '0.9rem',
+                                    lineHeight: 1.4,
                                     fontWeight: 700,
                                     outline: 'none',
                                     opacity: operatorBlock.blocked ? 0.65 : 1,
