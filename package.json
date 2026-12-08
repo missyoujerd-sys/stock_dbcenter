@@ -9,6 +9,14 @@
     "lint": "eslint .",
     "preview": "vite preview"
   },
+  "allowScripts": {
+    "@firebase/util": true,
+    "core-js": true,
+    "esbuild": true,
+    "fsevents": true,
+    "protobufjs": true,
+    "tesseract.js": true
+  },
   "dependencies": {
     "bootstrap": "^5.3.8",
     "crypto-js": "^4.2.0",
