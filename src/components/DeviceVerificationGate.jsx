@@ -233,16 +233,23 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Mark 3: Mandatory Thai Operator Name (ชื่อผู้ใช้งาน *) */}
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="nkp-gate-operator-name" className="text-amber-200 font-extrabold text-[11.5px] inline-flex items-center gap-1 m-0">
-                  <User size={12} className="text-amber-300" />
-                  <span>ชื่อผู้ใช้งาน (ภาษาไทยเท่านั้น)</span>
+            {/* Mark 3: Mandatory Thai Operator Name (Mobile-Clean Layout) */}
+            <div className={`space-y-2 p-2.5 rounded-xl border ${
+              operatorBlock.blocked
+                ? 'bg-rose-500/10 border-rose-400/45'
+                : 'bg-amber-400/[0.06] border-amber-300/25'
+            }`}>
+              <div className="flex items-center justify-between gap-2 flex-nowrap">
+                <label
+                  htmlFor="nkp-gate-operator-name"
+                  className="text-amber-200 font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
+                >
+                  <User size={13} className="text-amber-300 shrink-0" />
+                  <span>ชื่อผู้ใช้งาน</span>
                   <span className="text-rose-400 font-black text-sm leading-none">*</span>
                 </label>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold">
-                  * บังคับภาษาไทย
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                  * ภาษาไทยเท่านั้น
                 </span>
               </div>
               <input
@@ -256,9 +263,9 @@ export function DeviceVerificationGate() {
                   setUserNameInput(e.target.value);
                   if (localError) setLocalError('');
                 }}
-                placeholder="ระบุชื่อ-นามสกุล ภาษาไทยเท่านั้น *"
+                placeholder="ระบุชื่อ-นามสกุล ภาษาไทย *"
                 autoComplete="name"
-                className={`w-full px-3 py-2 rounded-xl border text-amber-200 text-xs font-bold placeholder:text-slate-500 outline-none ${
+                className={`w-full px-3 py-2.5 rounded-xl border text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none ${
                   operatorBlock.blocked
                     ? 'bg-rose-950/40 border-rose-400 opacity-70 cursor-not-allowed'
                     : localError && !validateThaiOperatorName(userNameInput).valid
