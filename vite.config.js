@@ -254,6 +254,24 @@ export default defineConfig({
     tailwindcss(),
     localDeviceInfoPlugin(),
   ],
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'firebase-vendor'
+          if (id.includes('/exceljs/')) return 'exceljs-vendor'
+          if (id.includes('/xlsx/')) return 'xlsx-vendor'
+          if (id.includes('/jspdf') || id.includes('/html2canvas/')) return 'pdf-vendor'
+          if (id.includes('/recharts/') || id.includes('/d3-')) return 'charts-vendor'
+          if (id.includes('/tesseract.js/')) return 'ocr-vendor'
+          if (id.includes('/lucide-react/') || id.includes('/react-icons/')) return 'icons-vendor'
+          if (id.includes('/react-dom/') || id.includes('/react-router') || id.includes('/react/')) return 'react-vendor'
+        },
+      },
+    },
+  },
   server: {
     host: true, // เปิดให้ bind กับ IP ทุกตัวในเครื่อง (0.0.0.0)
     port: 5173, // เปลี่ยน port ได้ตามต้องการ
