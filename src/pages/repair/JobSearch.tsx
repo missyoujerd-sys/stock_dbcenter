@@ -421,6 +421,14 @@ export default function JobSearch() {
   }, [partnerCompany, currentUser, isJobCompletedLocked]);
 
   useEffect(() => {
+    if (partnerCompany && !isAdmin_2) {
+      setOnlyMyCompany(true);
+      setStatusTab('all');
+      setSelectedJob(null);
+    }
+  }, [partnerCompany?.id, isAdmin_2]);
+
+  useEffect(() => {
     if (!showApiModal && !selectedJob) {
       searchInputRef.current?.focus();
     }
@@ -1063,17 +1071,10 @@ export default function JobSearch() {
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400 px-4 text-center">
               <ScanBarcode size={44} className="text-slate-300 dark:text-slate-700" />
               <p className="text-sm font-bold text-slate-600 dark:text-slate-300 mb-0">
-                ไม่พบรายการเลขที่ Jop ที่ตรงกับเงื่อนไข
+                {onlyMyCompany && partnerCompany
+                  ? `ไม่พบรายการเลขที่ Jop ของ ${partnerCompany.name}`
+                  : 'ไม่พบรายการเลขที่ Jop ที่ตรงกับเงื่อนไข'}
               </p>
-              {onlyMyCompany && partnerCompany && allJobs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyMyCompany(false)}
-                  className="mt-2 px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold border border-indigo-200 dark:border-indigo-500/30 cursor-pointer"
-                >
-                  ลองแสดงเคสจากทุกบริษัท ({allJobs.length} รายการ)
-                </button>
-              )}
             </div>
           ) : (
             <>
