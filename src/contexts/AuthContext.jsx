@@ -22,6 +22,8 @@ import {
     normalizeMacAddress,
     saveLockedComputerName,
     saveLockedMacAddress,
+    saveMobileBrand,
+    saveOperatorName,
 } from '../utils/deviceHelper';
 
 const AuthContext = createContext();
@@ -174,6 +176,24 @@ export function AuthProvider({ children }) {
                 if (snap.exists() && snap.val()?.verified === true) {
                     const existing = snap.val();
                     setIsDeviceVerified(true);
+                    setDeviceInfo((prev) => {
+                        const nextUserName = existing.userName || prev.userName || '';
+                        const nextMac = normalizeMacAddress(existing.macAddress || '') || prev.macAddress || '';
+                        const nextComputer = existing.computerName || prev.computerName || '';
+                        if (
+                            nextUserName === prev.userName &&
+                            nextMac === prev.macAddress &&
+                            nextComputer === prev.computerName
+                        ) {
+                            return prev;
+                        }
+                        return {
+                            ...prev,
+                            userName: nextUserName,
+                            macAddress: nextMac,
+                            computerName: nextComputer,
+                        };
+                    });
                     const stampKey = `${currentUser.uid}:${deviceInfo.deviceId}`;
                     if (lastLoginStampedRef.current !== stampKey) {
                         lastLoginStampedRef.current = stampKey;
@@ -219,6 +239,7 @@ export function AuthProvider({ children }) {
                             uid: currentUser.uid,
                             deviceId: deviceInfo.deviceId,
                             macAddress: existing.macAddress || deviceInfo.macAddress || '',
+                            userName: existing.userName || deviceInfo.userName || '',
                             computerName: existing.computerName || '',
                             deviceName: existing.deviceName || deviceInfo.friendlyName || '',
                             osName: existing.osName || deviceInfo.osName || '',
@@ -246,10 +267,17 @@ export function AuthProvider({ children }) {
         return () => unsubDevice();
     }, [currentUser, deviceInfo.deviceId]);
 
-    // Save verified device with immutable auto-detected specs + Computer Name & MAC to central Hospital DB & Admin Notifications
-    const trustCurrentDevice = useCallback(async (companyOverride = null, manualComputerName = '', manualMacAddress = '') => {
+    // Save verified device with immutable auto-detected specs + Operator Name, Mobile Brand & MAC to central Hospital DB & Admin Notifications
+    const trustCurrentDevice = useCallback(async (companyOverride = null, optionsOrUserName = '', legacyMacAddress = '') => {
         const activeUser = currentUser || auth.currentUser;
         if (!activeUser) return null;
+        const opts =
+            optionsOrUserName && typeof optionsOrUserName === 'object'
+                ? optionsOrUserName
+                : {
+                      userName: String(optionsOrUserName || ''),
+                      macAddress: String(legacyMacAddress || ''),
+                  };
         const accurateInfo = await detectAccurateDeviceInfo();
         setDeviceInfo(accurateInfo);
 
@@ -282,7 +310,7 @@ export function AuthProvider({ children }) {
             existingRecord?.computerName && !isGenericDeviceLabel(existingRecord.computerName)
                 ? String(existingRecord.computerName).trim()
                 : '';
-        const manualClean = String(manualComputerName || '').trim();
+        const manualComputerClean = String(opts.computerName || '').trim();
         const detectedClean =
             accurateInfo.computerName && !isGenericDeviceLabel(accurateInfo.computerName)
                 ? String(accurateInfo.computerName).trim()
@@ -290,16 +318,24 @@ export function AuthProvider({ children }) {
 
         const resolvedComputerName =
             (accurateInfo.computerNameAuto ? detectedClean : '') ||
-            manualClean ||
+            manualComputerClean ||
             detectedClean ||
             existingComputer ||
-            (accurateInfo.deviceType !== 'desktop' ? accurateInfo.accurateDeviceName : '');
+            '';
 
         if (resolvedComputerName && !isGenericDeviceLabel(resolvedComputerName)) {
             saveLockedComputerName(resolvedComputerName);
         }
 
-        const manualMacClean = normalizeMacAddress(manualMacAddress);
+        const resolvedUserName =
+            String(opts.userName || '').trim() ||
+            String(accurateInfo.userName || '').trim() ||
+            String(existingRecord?.userName || '').trim();
+        if (resolvedUserName) {
+            saveOperatorName(resolvedUserName);
+        }
+
+        const manualMacClean = normalizeMacAddress(opts.macAddress || '');
         const autoMacClean = accurateInfo.macAddressAuto ? normalizeMacAddress(accurateInfo.macAddress) : '';
         const resolvedMacAddress =
             autoMacClean ||
@@ -311,9 +347,29 @@ export function AuthProvider({ children }) {
             saveLockedMacAddress(resolvedMacAddress);
         }
 
-        const lockedDeviceName = accurateInfo.accurateDeviceName;
+        const manualBrandClean = String(opts.deviceBrand || '').trim();
+        const isMobileOrTablet = accurateInfo.deviceType !== 'desktop';
+        const resolvedDeviceBrand = isMobileOrTablet
+            ? (accurateInfo.deviceBrandAuto ? accurateInfo.deviceBrand : '') ||
+              manualBrandClean ||
+              accurateInfo.deviceBrand ||
+              existingRecord?.deviceBrand ||
+              'Android'
+            : accurateInfo.deviceBrand;
+        if (isMobileOrTablet && resolvedDeviceBrand) {
+            saveMobileBrand(resolvedDeviceBrand);
+        }
+
+        const lockedDeviceName = isMobileOrTablet
+            ? resolvedDeviceBrand
+            : accurateInfo.accurateDeviceName;
+
         setDeviceInfo({
             ...accurateInfo,
+            deviceBrand: resolvedDeviceBrand,
+            accurateDeviceName: lockedDeviceName,
+            friendlyName: lockedDeviceName,
+            userName: resolvedUserName,
             computerName: resolvedComputerName,
             macAddress: resolvedMacAddress,
         });
@@ -323,6 +379,7 @@ export function AuthProvider({ children }) {
             deviceId: accurateInfo.deviceId,
             macAddress: resolvedMacAddress,
             macAddressAuto: Boolean(accurateInfo.macAddressAuto),
+            userName: resolvedUserName,
             partnerId,
             partnerCompanyId: activePartner?.id || '',
             partnerName,
@@ -332,8 +389,8 @@ export function AuthProvider({ children }) {
             computerName: resolvedComputerName,
             computerNameAuto: Boolean(accurateInfo.computerNameAuto),
             deviceName: lockedDeviceName,
-            deviceBrand: accurateInfo.deviceBrand,
-            deviceModel: accurateInfo.deviceModel,
+            deviceBrand: resolvedDeviceBrand,
+            deviceModel: isMobileOrTablet ? resolvedDeviceBrand : accurateInfo.deviceModel,
             osName: accurateInfo.osName,
             platform: accurateInfo.platform,
             userAgent: accurateInfo.userAgent,
@@ -361,6 +418,7 @@ export function AuthProvider({ children }) {
                 partnerId,
                 partnerCompanyId: activePartner?.id || '',
                 partnerName,
+                userName: resolvedUserName,
                 accountEmail: activeUser.email || '',
                 uid: activeUser.uid,
                 deviceId: accurateInfo.deviceId,
@@ -383,12 +441,14 @@ export function AuthProvider({ children }) {
                 partnerId,
                 partnerCompanyId: activePartner?.id || '',
                 partnerName,
+                userName: resolvedUserName,
                 accountEmail: activeUser.email || '',
                 uid: activeUser.uid,
                 deviceId: accurateInfo.deviceId,
                 macAddress: resolvedMacAddress,
                 computerName: resolvedComputerName,
                 deviceName: lockedDeviceName,
+                deviceBrand: recordPayload.deviceBrand,
                 osName: recordPayload.osName,
                 accessAt: ts.sqlDateTime,
                 accessDate: ts.localDate,

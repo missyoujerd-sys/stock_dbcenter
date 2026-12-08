@@ -27,6 +27,7 @@ import {
   ImagePlus,
   Sparkles,
   Trash2,
+  User,
   ZoomIn,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -104,7 +105,7 @@ function playBeep(type: 'success' | 'error' | 'alarm') {
 }
 
 export default function JobSearch() {
-  const { currentUser, isAdmin_2, partnerCompany } = useAuth();
+  const { currentUser, isAdmin_2, partnerCompany, deviceInfo } = useAuth();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const filterMode: JobFilterMode = 'all';
@@ -758,19 +759,45 @@ export default function JobSearch() {
               {partnerCompany && (
                 <div
                   title={`${partnerCompany.partnerId ? `[${partnerCompany.partnerId}] ` : ''}${partnerCompany.name}`}
-                  className="relative flex sm:flex-col items-center justify-start sm:justify-center gap-2.5 sm:gap-1.5 shrink-0 bg-slate-950/35 sm:min-w-[220px] px-3 py-2 sm:px-3.5 sm:pt-3 sm:pb-2 rounded-2xl border border-amber-300/45 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.48)] backdrop-blur-xs"
+                  className="relative flex flex-col gap-2 shrink-0 bg-slate-950/45 w-full sm:w-auto sm:min-w-[255px] px-3 py-2.5 rounded-2xl border border-amber-300/50 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.52)] backdrop-blur-xs"
                 >
-                  {partnerCompany.partnerId && (
-                    <span className="sm:absolute sm:top-1.5 sm:right-2 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80 order-last sm:order-none ml-auto sm:ml-0">
-                      {partnerCompany.partnerId}
+                  {/* Top Status Bar: Active Company Notice + Partner ID */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 text-[10px] font-extrabold leading-tight whitespace-nowrap">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span>ชื่อผู้ใช้งาน</span>
                     </span>
-                  )}
-                  <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl overflow-hidden shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10 shrink-0">
-                    <CompanyEmblem company={partnerCompany} size="md" />
+                    {partnerCompany.partnerId && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80 shrink-0">
+                        {partnerCompany.partnerId}
+                      </span>
+                    )}
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-amber-300/80 text-[#fef08a] text-[11px] sm:text-xs font-black tracking-wide leading-tight text-left sm:text-center max-w-[170px] sm:max-w-[230px] truncate shadow-md">
-                    {partnerCompany.name}
-                  </span>
+
+                  {/* Emblem + Operator Name (Mark 1) + MAC Address */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] border-2 border-amber-300/90 flex items-center justify-center p-0 bg-white/10 shrink-0">
+                      <CompanyEmblem company={partnerCompany} size="md" />
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <div className="inline-flex items-center gap-1.5 text-[#fef08a] text-xs sm:text-[13px] font-black leading-tight min-w-0">
+                        <User size={12} className="text-amber-300 shrink-0" />
+                        <span className="truncate">
+                          {deviceInfo?.userName || currentUser?.displayName || partnerCompany.name}
+                        </span>
+                      </div>
+                      {(deviceInfo?.macAddress || deviceInfo?.deviceId) && (
+                        <code className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-200 font-mono text-[10.5px] sm:text-[11px] font-extrabold tracking-wide leading-tight w-fit max-w-full truncate">
+                          <Lock size={9.5} className="text-sky-300 shrink-0" />
+                          <span className="truncate">
+                            {deviceInfo?.macAddress
+                              ? deviceInfo.macAddress
+                              : `${deviceInfo.deviceId.slice(0, 8)}...${deviceInfo.deviceId.slice(-4)}`}
+                          </span>
+                        </code>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1548,7 +1575,7 @@ export default function JobSearch() {
                                 </span>
                               </div>
                               <span className={`px-1.5 py-0.5 rounded-full border text-[9px] font-black shadow-2xs whitespace-nowrap shrink-0 ${slot.pillColor}`}>
-                                * บังคับ *
+                                * บังคับกรอก
                               </span>
                             </div>
 
@@ -1806,7 +1833,7 @@ export default function JobSearch() {
                                   <span>ชื่อผู้รับเคส / ช่างผู้ดำเนินการ</span>
                                   <span className="text-rose-600 text-sm font-black">*</span>
                                   <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-300/70 text-[10px] font-black">
-                                    * บังคับ *
+                                    * บังคับ
                                   </span>
                                 </label>
                                 <input

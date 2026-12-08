@@ -5,6 +5,27 @@
 const DEVICE_ID_STORAGE_KEY = 'app_device_id';
 const COMPUTER_NAME_STORAGE_KEY = 'app_computer_name';
 const MAC_ADDRESS_STORAGE_KEY = 'app_device_mac';
+const OPERATOR_NAME_STORAGE_KEY = 'app_operator_name';
+const MOBILE_BRAND_STORAGE_KEY = 'app_mobile_brand';
+
+export const MOBILE_PHONE_BRANDS = [
+  'Apple',
+  'Samsung',
+  'Xiaomi',
+  'OPPO',
+  'vivo',
+  'realme',
+  'HUAWEI',
+  'HONOR',
+  'OnePlus',
+  'Nothing',
+  'Sony',
+  'ASUS',
+  'ZTE',
+  'Infinix',
+  'Nokia',
+];
+
 const THAI_SHORT_MONTHS = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
   'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
@@ -135,6 +156,43 @@ export function saveLockedMacAddress(mac) {
   }
 }
 
+export function getSavedOperatorName() {
+  try {
+    return (localStorage.getItem(OPERATOR_NAME_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveOperatorName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return;
+  try {
+    localStorage.setItem(OPERATOR_NAME_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+export function getSavedMobileBrand() {
+  try {
+    const stored = (localStorage.getItem(MOBILE_BRAND_STORAGE_KEY) || '').trim();
+    return MOBILE_PHONE_BRANDS.includes(stored) ? stored : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveMobileBrand(brand) {
+  const clean = String(brand || '').trim();
+  if (!MOBILE_PHONE_BRANDS.includes(clean)) return;
+  try {
+    localStorage.setItem(MOBILE_BRAND_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export function isGenericDeviceLabel(value = '') {
   const clean = String(value || '').trim();
   if (!clean) return true;
@@ -193,24 +251,29 @@ function inferAppleIphoneModel() {
   return 'iPhone';
 }
 
-function mapAndroidBrand(rawModel = '') {
-  const m = rawModel.trim();
-  if (!m) return { brand: 'Android', model: '' };
-  const upper = m.toUpperCase();
-  if (/^SM-|^GT-|^SCH-|^SGH-|^SC-/i.test(upper)) return { brand: 'Samsung', model: m };
-  if (/^CPH|^P[A-Z]{2}\d|^OPPO/i.test(upper)) return { brand: 'OPPO', model: m };
-  if (/^V\d{4}|^VIVO/i.test(upper)) return { brand: 'vivo', model: m };
-  if (/^RMX|^REALME/i.test(upper)) return { brand: 'realme', model: m };
-  if (/^2\d{3}|^M\d{4}|^REDMI|^POCO|^MI\s|^XIAOMI/i.test(upper)) return { brand: 'Xiaomi', model: m };
-  if (/^PIXEL/i.test(upper)) return { brand: 'Google', model: m };
-  if (/^HUAWEI|^ELS-|^ANA-|^VOG-|^ELE-|^MAR-|^JNY-/i.test(upper)) return { brand: 'Huawei', model: m };
-  if (/^HONOR|^ANY-|^ALI-|^REA-/i.test(upper)) return { brand: 'HONOR', model: m };
-  if (/^ONEPLUS|^LE\d{4}/i.test(upper)) return { brand: 'OnePlus', model: m };
-  if (/^ASUS|^AI\d{4}|^ZS\d{3}/i.test(upper)) return { brand: 'ASUS', model: m };
-  if (/^MOTO|^XT\d{4}/i.test(upper)) return { brand: 'Motorola', model: m };
-  if (/^NOKIA|^TA-\d{4}/i.test(upper)) return { brand: 'Nokia', model: m };
-  if (/^SONY|^XQ-/i.test(upper)) return { brand: 'Sony', model: m };
-  return { brand: 'Android', model: m };
+function mapAndroidBrand(rawModel = '', userAgent = '') {
+  const m = String(rawModel || '').trim();
+  const combined = `${m} ${userAgent || ''}`.trim();
+  if (!combined) return { brand: '', model: '', matched: false };
+  const combinedUpper = combined.toUpperCase();
+
+  // Exact checks across all 15 supported mobile phone brands
+  if (/(?:^|[\s;(/])(SM-|GT-|SCH-|SGH-|SC-)|SAMSUNG|GALAXY/i.test(combinedUpper)) return { brand: 'Samsung', model: m, matched: true };
+  if (/NOTHING|\bA063\b|\bA065\b|\bA142\b|\bA015\b|\bAIN065\b/i.test(combinedUpper)) return { brand: 'Nothing', model: m, matched: true };
+  if (/INFINIX|\bX6\d{3}\b|\bX6\d{2}[A-Z]\b/i.test(combinedUpper)) return { brand: 'Infinix', model: m, matched: true };
+  if (/\bZTE\b|NUBIA|REDMAGIC|\bNX\d{3}[A-Z]?\b/i.test(combinedUpper)) return { brand: 'ZTE', model: m, matched: true };
+  if (/ONEPLUS|\bLE\d{4}\b|\bNE\d{4}\b|\bIN\d{4}\b|\bKB\d{4}\b|\bDN\d{4}\b|\bCPH2449\b|\bCPH2581\b|\bCPH2653\b/i.test(combinedUpper)) return { brand: 'OnePlus', model: m, matched: true };
+  if (/REALME|\bRMX\d+/i.test(combinedUpper)) return { brand: 'realme', model: m, matched: true };
+  if (/OPPO|\bCPH\d+|\bP[A-Z]{2}\d{2}\b/i.test(combinedUpper)) return { brand: 'OPPO', model: m, matched: true };
+  if (/VIVO|IQOO|\bV\d{4}[A-Z]?\b/i.test(combinedUpper)) return { brand: 'vivo', model: m, matched: true };
+  if (/XIAOMI|REDMI|POCO|\bMI\s|\b2\d{3}[0-9A-Z]{5,}\b|\bM\d{4}[A-Z0-9]+\b/i.test(combinedUpper)) return { brand: 'Xiaomi', model: m, matched: true };
+  if (/HONOR|\bANY-|\bALI-|\bREA-|\bPGT-|\bBVL-|\bRMO-|\bCRT-|\bELP-|\bVER-|\bCLK-/i.test(combinedUpper)) return { brand: 'HONOR', model: m, matched: true };
+  if (/HUAWEI|\bELS-|\bANA-|\bVOG-|\bELE-|\bMAR-|\bJNY-|\bNOH-|\bLIO-|\bALN-|\bDCO-|\bCET-|\bBAL-/i.test(combinedUpper)) return { brand: 'HUAWEI', model: m, matched: true };
+  if (/SONY|XPERIA|\bXQ-|\bSO-\d|\bSOG\d|\bSOV\d/i.test(combinedUpper)) return { brand: 'Sony', model: m, matched: true };
+  if (/ASUS|ZENFONE|ROG\s*PHONE|\bAI\d{4}\b|\bZS\d{3}/i.test(combinedUpper)) return { brand: 'ASUS', model: m, matched: true };
+  if (/NOKIA|\bTA-\d{4}\b/i.test(combinedUpper)) return { brand: 'Nokia', model: m, matched: true };
+
+  return { brand: '', model: m, matched: false };
 }
 
 function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs = null) {
@@ -219,21 +282,25 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
 
   let deviceType = 'desktop';
   let deviceBrand = '';
+  let deviceBrandAuto = false;
   let deviceModel = '';
   let osName = platform || 'Unknown OS';
 
-  // 0. Exact Local OS Info (Electron / Localhost Vite OS middleware)
+  // 0. Exact Local OS Info (Electron / Localhost Vite OS middleware / Local Agent)
   if (localOs?.available && localOs.osName) {
     deviceType = 'desktop';
     osName = localOs.osName;
     if (/windows/i.test(localOs.osName)) {
       deviceBrand = 'Windows';
+      deviceBrandAuto = true;
       deviceModel = localOs.arch ? `${localOs.osName} PC (${localOs.arch})` : `${localOs.osName} PC`;
     } else if (/macos/i.test(localOs.osName)) {
       deviceBrand = 'Apple';
+      deviceBrandAuto = true;
       deviceModel = localOs.arch ? `Mac (${localOs.arch})` : 'Mac';
     } else {
       deviceBrand = localOs.osName;
+      deviceBrandAuto = true;
       deviceModel = localOs.arch ? `${localOs.osName} PC (${localOs.arch})` : `${localOs.osName} PC`;
     }
   }
@@ -252,28 +319,32 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
       const archTag = hintBits === '64' ? 'x64' : hintBits === '32' ? 'x86' : hintArch || '';
       deviceType = 'desktop';
       deviceBrand = 'Windows';
+      deviceBrandAuto = true;
       deviceModel = archTag ? `${winVer} PC (${archTag})` : `${winVer} PC`;
       osName = winVer;
     } else if (/android/i.test(hintPlatform)) {
-      const mapped = mapAndroidBrand(hintModel);
+      const mapped = mapAndroidBrand(hintModel, ua);
       deviceType = /tablet|tab|pad/i.test(hintModel || ua) ? 'tablet' : 'mobile';
       deviceBrand = mapped.brand;
-      deviceModel = mapped.model || 'Android Device';
-      const majorVer = hintVersion ? hintVersion.split('.')[0] : '';
-      osName = majorVer ? `Android ${majorVer}` : 'Android';
+      deviceBrandAuto = mapped.matched;
+      deviceModel = mapped.brand || mapped.model || 'Android';
+      osName = 'Android';
     } else if (/macos/i.test(hintPlatform)) {
       deviceType = 'desktop';
       deviceBrand = 'Apple';
+      deviceBrandAuto = true;
       deviceModel = hintArch === 'arm' ? 'Mac (Apple Silicon)' : 'Mac (Intel)';
       osName = hintVersion ? `macOS ${hintVersion.split('.').slice(0, 2).join('.')}` : 'macOS';
     } else if (/chrome os/i.test(hintPlatform)) {
       deviceType = 'desktop';
       deviceBrand = 'Chromebook';
+      deviceBrandAuto = true;
       deviceModel = hintModel || 'ChromeOS';
       osName = 'ChromeOS';
     } else if (/linux/i.test(hintPlatform)) {
       deviceType = 'desktop';
       deviceBrand = 'Linux';
+      deviceBrandAuto = true;
       deviceModel = hintBits ? `Linux PC (${hintBits}-bit)` : 'Linux PC';
       osName = 'Linux';
     }
@@ -282,28 +353,26 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
   // 2. User-Agent fallback & Apple iOS/iPadOS detection
   if (!deviceModel) {
     if (uaLower.includes('iphone')) {
-      const iosMatch = ua.match(/OS (\d+[_\d]*)/i);
-      const iosVer = iosMatch ? iosMatch[1].replace(/_/g, '.').split('.').slice(0, 2).join('.') : '';
       deviceType = 'mobile';
       deviceBrand = 'Apple';
-      deviceModel = inferAppleIphoneModel();
-      osName = iosVer ? `iOS ${iosVer}` : 'iOS';
+      deviceBrandAuto = true;
+      deviceModel = 'Apple';
+      osName = 'iOS';
     } else if (uaLower.includes('ipad') || (uaLower.includes('macintosh') && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1)) {
-      const iosMatch = ua.match(/OS (\d+[_\d]*)/i);
-      const iosVer = iosMatch ? iosMatch[1].replace(/_/g, '.').split('.').slice(0, 2).join('.') : '';
       deviceType = 'tablet';
       deviceBrand = 'Apple';
-      deviceModel = 'iPad';
-      osName = iosVer ? `iPadOS ${iosVer}` : 'iPadOS';
+      deviceBrandAuto = true;
+      deviceModel = 'Apple';
+      osName = 'iOS';
     } else if (uaLower.includes('android')) {
-      const verMatch = ua.match(/Android\s+([\d.]+)/i);
       const modelMatch = ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build\/|[;)])/i);
       const rawModel = modelMatch && modelMatch[1] && modelMatch[1].trim() !== 'K' ? modelMatch[1].trim() : '';
-      const mapped = mapAndroidBrand(rawModel);
+      const mapped = mapAndroidBrand(rawModel, ua);
       deviceType = /tablet|tab|pad/i.test(rawModel || ua) || !uaLower.includes('mobile') ? 'tablet' : 'mobile';
       deviceBrand = mapped.brand;
-      deviceModel = mapped.model || 'Android Device';
-      osName = verMatch ? `Android ${verMatch[1].split('.')[0]}` : 'Android';
+      deviceBrandAuto = mapped.matched;
+      deviceModel = mapped.brand || mapped.model || 'Android';
+      osName = 'Android';
     } else if (uaLower.includes('windows nt')) {
       const ntMatch = ua.match(/Windows NT ([\d.]+)/i);
       const nt = ntMatch ? ntMatch[1] : '';
@@ -311,6 +380,7 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
       const is64 = /Win64|WOW64|x64/i.test(ua);
       deviceType = 'desktop';
       deviceBrand = 'Windows';
+      deviceBrandAuto = true;
       deviceModel = is64 ? `${winLabel} PC (x64)` : `${winLabel} PC`;
       osName = winLabel;
     } else if (uaLower.includes('mac os x') || uaLower.includes('macintosh')) {
@@ -318,23 +388,28 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
       const macVer = macMatch ? macMatch[1].replace(/_/g, '.').split('.').slice(0, 2).join('.') : '';
       deviceType = 'desktop';
       deviceBrand = 'Apple';
+      deviceBrandAuto = true;
       deviceModel = 'Mac';
       osName = macVer ? `macOS ${macVer}` : 'macOS';
     } else if (uaLower.includes('linux')) {
       deviceType = 'desktop';
       deviceBrand = 'Linux';
+      deviceBrandAuto = true;
       deviceModel = 'Linux PC';
       osName = 'Linux';
     } else {
       deviceType = 'desktop';
       deviceBrand = platform || 'Device';
+      deviceBrandAuto = false;
       deviceModel = platform || 'Unknown Device';
       osName = platform || 'Unknown OS';
     }
   }
 
   let primaryTitle = '';
-  if (deviceBrand && deviceModel && !deviceModel.toLowerCase().includes(deviceBrand.toLowerCase())) {
+  if (deviceType !== 'desktop') {
+    primaryTitle = deviceBrand || osName || 'Mobile';
+  } else if (deviceBrand && deviceModel && !deviceModel.toLowerCase().includes(deviceBrand.toLowerCase())) {
     primaryTitle = `${deviceBrand} ${deviceModel}`;
   } else {
     primaryTitle = deviceModel || deviceBrand;
@@ -345,6 +420,7 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
   return {
     deviceType,
     deviceBrand,
+    deviceBrandAuto,
     deviceModel,
     osName,
     accurateDeviceName,
@@ -375,17 +451,24 @@ export const getDeviceInfo = () => {
   const specs = parseDeviceSpecs(userAgent, platform, null, null);
   const savedComputer = getSavedComputerName();
   const savedMac = getSavedMacAddress();
+  const savedOperator = getSavedOperatorName();
+  const savedMobileBrand = specs.deviceType !== 'desktop' ? (specs.deviceBrand || getSavedMobileBrand()) : specs.deviceBrand;
+  const resolvedBrand = savedMobileBrand || specs.deviceBrand;
+  const resolvedAccurateName = specs.deviceType !== 'desktop' ? (resolvedBrand || specs.osName || 'Mobile') : specs.accurateDeviceName;
 
   return {
     deviceId,
     macAddress: savedMac,
     macAddressAuto: false,
+    userName: savedOperator,
     userAgent,
     platform,
     computerName: savedComputer,
     computerNameAuto: false,
     ...specs,
-    friendlyName: specs.accurateDeviceName,
+    deviceBrand: resolvedBrand,
+    accurateDeviceName: resolvedAccurateName,
+    friendlyName: resolvedAccurateName,
     lastLogin: new Date().toISOString(),
   };
 };
@@ -535,16 +618,30 @@ export async function detectAccurateDeviceInfo() {
     saveLockedMacAddress(detectedMacAddress);
   }
 
+  const savedMobileBrand = getSavedMobileBrand();
+  const resolvedMobileBrand = specs.deviceType !== 'desktop'
+    ? (specs.deviceBrand || savedMobileBrand || '')
+    : specs.deviceBrand;
+  if (specs.deviceType !== 'desktop' && specs.deviceBrand) {
+    saveMobileBrand(specs.deviceBrand);
+  }
+  const resolvedAccurateName = specs.deviceType !== 'desktop'
+    ? (resolvedMobileBrand || specs.osName || 'Mobile')
+    : specs.accurateDeviceName;
+
   return {
     ...base,
     ...specs,
+    deviceBrand: resolvedMobileBrand,
+    accurateDeviceName: resolvedAccurateName,
+    userName: getSavedOperatorName(),
     computerName,
     computerNameAuto: Boolean(detectedComputerName),
     macAddress,
     macAddressAuto: Boolean(detectedMacAddress),
     hostname: localOs?.hostname || '',
     domain: localOs?.domain || '',
-    friendlyName: specs.accurateDeviceName,
+    friendlyName: resolvedAccurateName,
     lastLogin: new Date().toISOString(),
   };
 }
