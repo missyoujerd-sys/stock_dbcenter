@@ -7,6 +7,10 @@ const COMPUTER_NAME_STORAGE_KEY = 'app_computer_name';
 const MAC_ADDRESS_STORAGE_KEY = 'app_device_mac';
 const OPERATOR_NAME_STORAGE_KEY = 'app_operator_name';
 const MOBILE_BRAND_STORAGE_KEY = 'app_mobile_brand';
+const OPERATOR_BLOCK_UNTIL_KEY = 'app_operator_block_until';
+const OPERATOR_STRIKES_KEY = 'app_operator_strikes';
+export const OPERATOR_BLOCK_DURATION_MS = 5 * 60 * 1000;
+export const OPERATOR_MAX_STRIKES = 3;
 
 export const MOBILE_PHONE_BRANDS = [
   'Apple',
@@ -181,6 +185,184 @@ export function clearOperatorSessionData() {
   } catch {
     // Ignore storage restriction
   }
+}
+
+const THAI_KEYBOARD_SEQUENCES = [
+  'ๆไำพะัีรนยบล',
+  'ฟหกดเ่าสวง',
+  'ผปแอิืทมใฝ',
+  'ภถุึคตจขช',
+  'ฤฆฏโฌ็๋ษศซ',
+  'ณฯญฐฅ',
+];
+
+/**
+ * Strictly validates that an operator name is genuine Thai text (not English, numbers, symbols, or keyboard gibberish).
+ */
+export function validateThaiOperatorName(rawName = '') {
+  const normalized = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!normalized) {
+    return { valid: false, reason: 'กรุณากรอกชื่อผู้ใช้งานเป็นภาษาไทย *', isGibberish: false };
+  }
+
+  // Only Thai characters (\u0E01-\u0E4E) and spaces allowed
+  if (!/^[\u0E01-\u0E4E ]+$/.test(normalized)) {
+    return {
+      valid: false,
+      reason: 'ชื่อผู้ใช้งานต้องเป็นภาษาไทยเท่านั้น (ห้ามภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์)',
+      isGibberish: true,
+    };
+  }
+
+  const compact = normalized.replace(/\s+/g, '');
+  // Must have at least 2 Thai characters and at least 1 Thai consonant (ก-ฮ)
+  const consonants = normalized.match(/[\u0E01-\u0E2E]/g) || [];
+  if (compact.length < 2 || consonants.length < 1) {
+    return {
+      valid: false,
+      reason: 'กรุณาระบุชื่อผู้ใช้งานภาษาไทยให้ถูกต้อง (อย่างน้อย 2 ตัวอักษร)',
+      isGibberish: true,
+    };
+  }
+  if (compact.length > 60) {
+    return { valid: false, reason: 'ชื่อผู้ใช้งานยาวเกินไป (ไม่เกิน 60 ตัวอักษร)', isGibberish: true };
+  }
+
+  // Reject 3+ consecutive identical characters (e.g., กกก, ฟฟฟ, าาา)
+  if (/(.)\1{2,}/.test(compact)) {
+    return {
+      valid: false,
+      reason: 'ตรวจพบการพิมพ์ตัวอักษรซ้ำผิดปกติ กรุณากรอกชื่อจริงภาษาไทย',
+      isGibberish: true,
+    };
+  }
+
+  // Reject repeated 2-3 char syllable spam (e.g., กากากา, ฟหฟหฟห)
+  if (/(.{2,3})\1{2,}/.test(compact)) {
+    return {
+      valid: false,
+      reason: 'ตรวจพบการพิมพ์ข้อความซ้ำผิดปกติ กรุณากรอกชื่อจริงภาษาไทย',
+      isGibberish: true,
+    };
+  }
+
+  // Reject consecutive tone marks or combining vowels
+  if (/[\u0E48-\u0E4C]{2,}/.test(compact) || /[\u0E31\u0E34-\u0E3A]{2,}/.test(compact)) {
+    return {
+      valid: false,
+      reason: 'รูปแบบสระหรือวรรณยุกต์ภาษาไทยไม่ถูกต้อง กรุณากรอกชื่อจริง',
+      isGibberish: true,
+    };
+  }
+
+  // Reject words starting with combining vowels, tone marks, or punctuation signs (ๆ ฯ ะ า ำ)
+  const words = normalized.split(' ');
+  if (words.length > 4) {
+    return { valid: false, reason: 'รูปแบบชื่อ-นามสกุลไม่ถูกต้อง', isGibberish: true };
+  }
+  for (const w of words) {
+    if (!w || /^[\u0E30-\u0E3A\u0E45-\u0E4E]/.test(w)) {
+      return {
+        valid: false,
+        reason: 'คำขึ้นต้นด้วยสระตามหรือวรรณยุกต์ไม่ถูกต้อง กรุณากรอกชื่อจริงภาษาไทย',
+        isGibberish: true,
+      };
+    }
+    const wConsonants = w.match(/[\u0E01-\u0E2E]/g) || [];
+    if (wConsonants.length < 1) {
+      return { valid: false, reason: 'กรุณากรอกชื่อ-นามสกุลภาษาไทยให้ถูกต้อง', isGibberish: true };
+    }
+  }
+
+  // Reject Thai Kedmanee keyboard mashing (3+ adjacent keys in forward or reverse order)
+  for (const row of THAI_KEYBOARD_SEQUENCES) {
+    const rev = row.split('').reverse().join('');
+    for (let i = 0; i <= row.length - 3; i += 1) {
+      const seq = row.slice(i, i + 3);
+      const revSeq = rev.slice(i, i + 3);
+      if (compact.includes(seq) || compact.includes(revSeq)) {
+        return {
+          valid: false,
+          reason: 'ตรวจพบการพิมพ์อักษรเรียงติดกันแบบสุ่ม (ใส่มั่ว) กรุณากรอกชื่อจริงภาษาไทย',
+          isGibberish: true,
+        };
+      }
+    }
+  }
+
+  return { valid: true, cleanName: normalized, isGibberish: false };
+}
+
+export function getOperatorBlockState() {
+  try {
+    const until = Number(localStorage.getItem(OPERATOR_BLOCK_UNTIL_KEY) || '0');
+    const now = Date.now();
+    if (until > now) {
+      return {
+        blocked: true,
+        until,
+        remainingMs: until - now,
+        strikes: Number(localStorage.getItem(OPERATOR_STRIKES_KEY) || '0'),
+      };
+    }
+    if (until > 0 && until <= now) {
+      localStorage.removeItem(OPERATOR_BLOCK_UNTIL_KEY);
+      localStorage.removeItem(OPERATOR_STRIKES_KEY);
+    }
+    return {
+      blocked: false,
+      until: 0,
+      remainingMs: 0,
+      strikes: Number(localStorage.getItem(OPERATOR_STRIKES_KEY) || '0'),
+    };
+  } catch {
+    return { blocked: false, until: 0, remainingMs: 0, strikes: 0 };
+  }
+}
+
+export function recordInvalidOperatorAttempt() {
+  try {
+    const current = getOperatorBlockState();
+    if (current.blocked) return current;
+    const nextStrikes = (current.strikes || 0) + 1;
+    if (nextStrikes >= OPERATOR_MAX_STRIKES) {
+      const until = Date.now() + OPERATOR_BLOCK_DURATION_MS;
+      localStorage.setItem(OPERATOR_BLOCK_UNTIL_KEY, String(until));
+      localStorage.setItem(OPERATOR_STRIKES_KEY, String(nextStrikes));
+      return {
+        blocked: true,
+        until,
+        remainingMs: OPERATOR_BLOCK_DURATION_MS,
+        strikes: nextStrikes,
+      };
+    }
+    localStorage.setItem(OPERATOR_STRIKES_KEY, String(nextStrikes));
+    return {
+      blocked: false,
+      until: 0,
+      remainingMs: 0,
+      strikes: nextStrikes,
+      remainingAttempts: OPERATOR_MAX_STRIKES - nextStrikes,
+    };
+  } catch {
+    return { blocked: false, until: 0, remainingMs: 0, strikes: 1, remainingAttempts: 2 };
+  }
+}
+
+export function clearOperatorBlock() {
+  try {
+    localStorage.removeItem(OPERATOR_BLOCK_UNTIL_KEY);
+    localStorage.removeItem(OPERATOR_STRIKES_KEY);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+export function formatCountdownMs(ms = 0) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
 export function getSavedMobileBrand() {

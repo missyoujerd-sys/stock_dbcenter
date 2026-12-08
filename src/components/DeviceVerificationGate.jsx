@@ -7,6 +7,7 @@ import {
   Loader2,
   Lock,
   Pencil,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -15,12 +16,17 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  clearOperatorBlock,
   detectAccurateDeviceInfo,
+  formatCountdownMs,
   formatMacInput,
   getAccessTimestampInfo,
   getFriendlyDeviceLabel,
+  getOperatorBlockState,
   MOBILE_PHONE_BRANDS,
   normalizeMacAddress,
+  recordInvalidOperatorAttempt,
+  validateThaiOperatorName,
 } from '../utils/deviceHelper';
 
 /**
@@ -38,11 +44,15 @@ export function DeviceVerificationGate() {
   const [detecting, setDetecting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [operatorBlock, setOperatorBlock] = useState(() => getOperatorBlockState());
   const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
   const userNameInputRef = useRef(null);
 
   useEffect(() => {
-    const timer = setInterval(() => setAccessClock(getAccessTimestampInfo()), 1000);
+    const timer = setInterval(() => {
+      setAccessClock(getAccessTimestampInfo());
+      setOperatorBlock(getOperatorBlockState());
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -89,6 +99,12 @@ export function DeviceVerificationGate() {
   const handleTrustDevice = async (e) => {
     e.preventDefault();
     if (submitting || detecting) return;
+    const currentBlock = getOperatorBlockState();
+    if (currentBlock.blocked) {
+      setOperatorBlock(currentBlock);
+      setLocalError(`กรอกชื่อผู้ใช้งานไม่ถูกต้องหลายครั้ง กรุณารออีก ${formatCountdownMs(currentBlock.remainingMs)} นาที`);
+      return;
+    }
 
     const cleanBrand = isMobileOrTablet
       ? (accurateInfo?.deviceBrandAuto ? accurateInfo?.deviceBrand : (mobileBrandInput || accurateInfo?.deviceBrand || '').trim())
@@ -98,9 +114,21 @@ export function DeviceVerificationGate() {
       return;
     }
 
-    const cleanUserName = (userNameInput || '').trim();
-    if (cleanUserName.length < 2) {
-      setLocalError('กรุณาระบุชื่อผู้ใช้งาน * ให้ครบถ้วนก่อนยืนยันเข้าสู่ระบบ');
+    const nameCheck = validateThaiOperatorName(userNameInput);
+    if (!nameCheck.valid) {
+      const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
+      setOperatorBlock(strikeResult);
+      if (strikeResult.blocked) {
+        setLocalError(
+          `ตรวจพบการกรอกชื่อไม่ถูกต้อง/ใส่มั่วครบ ${strikeResult.strikes} ครั้ง ระบบบล็อกชั่วคราว 5 นาที (${formatCountdownMs(strikeResult.remainingMs)})`
+        );
+      } else {
+        const remainInfo =
+          nameCheck.isGibberish && typeof strikeResult.remainingAttempts === 'number'
+            ? ` (ผิดซ้ำอีก ${strikeResult.remainingAttempts} ครั้งจะถูกบล็อก 5 นาที)`
+            : '';
+        setLocalError(`${nameCheck.reason}${remainInfo}`);
+      }
       userNameInputRef.current?.focus();
       return;
     }
@@ -110,11 +138,13 @@ export function DeviceVerificationGate() {
       setLocalError('กรุณาระบุ MAC เครื่องให้ครบ 12 หลัก เช่น 60-45-CB-9D-20-2C');
       return;
     }
+    clearOperatorBlock();
+    setOperatorBlock({ blocked: false, until: 0, remainingMs: 0, strikes: 0 });
     setLocalError('');
     setSubmitting(true);
     try {
       await trustCurrentDevice(partnerCompany, {
-        userName: cleanUserName,
+        userName: nameCheck.cleanName,
         computerName: accurateInfo?.computerName || '',
         macAddress: cleanMac,
         deviceBrand: cleanBrand,
@@ -141,14 +171,16 @@ export function DeviceVerificationGate() {
                 alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
                 className="w-full h-full object-contain drop-shadow-xs"
               />
-              <span className="absolute bottom-0.5 right-0.5 w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 border-2 border-amber-200 flex items-center justify-center shadow-[0_4px_12px_rgba(16,185,129,0.55)]">
-                <CheckCircle2 size={16} className="text-white" />
-              </span>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-extrabold mb-2">
-              <Lock size={11} />
-              <span>เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login</span>
+            <div className="flex items-center justify-center gap-2 mb-2 flex-wrap">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-extrabold">
+                <Lock size={11} />
+                <span>เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login</span>
+              </div>
+              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 border-2 border-amber-200 flex items-center justify-center shadow-[0_4px_12px_rgba(16,185,129,0.5)] shrink-0">
+                <CheckCircle2 size={14} className="text-white" />
+              </span>
             </div>
 
             <h3 className="text-lg font-black text-white m-0 leading-snug break-words">
@@ -156,20 +188,12 @@ export function DeviceVerificationGate() {
             </h3>
           </div>
 
-          {/* Account Partner ID + Accurate Device Info + Computer Name */}
+          {/* Device Spec + Operator Info Card */}
           <div className="rounded-2xl bg-white/[0.06] border border-white/15 p-3.5 space-y-2.5 text-xs text-left">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-semibold shrink-0">รหัส ID คู่ค้า:</span>
-              <div className="flex items-center gap-1.5 min-w-0 justify-end">
-                <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/60 text-amber-200 font-mono text-[11px] font-black shrink-0">
-                  {displayAccountId}
-                </span>
-                {displayCompanySuffix && (
-                  <span className="text-amber-100 font-bold truncate max-w-[165px]">
-                    {displayCompanySuffix}
-                  </span>
-                )}
-              </div>
+            <div className="text-center text-amber-200 font-extrabold text-[13px] pb-2 border-b border-white/10">
+              {partnerCompany?.name
+                ? `${partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}${partnerCompany.name}`
+                : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
             </div>
             {/* Mark 1: Brand / Model (15 exact mobile brands for phones, OS model for PC) */}
             {isMobileOrTablet && !accurateInfo?.deviceBrandAuto ? (
@@ -209,16 +233,16 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Mark 3: Mandatory Operator Name (ชื่อผู้ใช้งาน *) */}
+            {/* Mark 3: Mandatory Thai Operator Name (ชื่อผู้ใช้งาน *) */}
             <div className="space-y-1.5 pt-0.5">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="nkp-gate-operator-name" className="text-amber-200 font-extrabold text-[11.5px] inline-flex items-center gap-1 m-0">
                   <User size={12} className="text-amber-300" />
-                  <span>ชื่อผู้ใช้งาน</span>
+                  <span>ชื่อผู้ใช้งาน (ภาษาไทยเท่านั้น)</span>
                   <span className="text-rose-400 font-black text-sm leading-none">*</span>
                 </label>
                 <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold">
-                  * บังคับกรอก
+                  * บังคับภาษาไทย
                 </span>
               </div>
               <input
@@ -226,23 +250,37 @@ export function DeviceVerificationGate() {
                 id="nkp-gate-operator-name"
                 type="text"
                 required
+                disabled={operatorBlock.blocked || submitting}
                 value={userNameInput}
                 onChange={(e) => {
                   setUserNameInput(e.target.value);
                   if (localError) setLocalError('');
                 }}
-                placeholder="ระบุชื่อ-นามสกุล ผู้เข้าใช้งาน *"
+                placeholder="ระบุชื่อ-นามสกุล ภาษาไทยเท่านั้น *"
                 autoComplete="name"
-                className={`w-full px-3 py-2 rounded-xl bg-slate-900/90 border text-amber-200 text-xs font-bold placeholder:text-slate-500 outline-none ${
-                  localError && userNameInput.trim().length < 2
-                    ? 'border-rose-400 focus:border-rose-400'
-                    : 'border-amber-300/60 focus:border-amber-300'
+                className={`w-full px-3 py-2 rounded-xl border text-amber-200 text-xs font-bold placeholder:text-slate-500 outline-none ${
+                  operatorBlock.blocked
+                    ? 'bg-rose-950/40 border-rose-400 opacity-70 cursor-not-allowed'
+                    : localError && !validateThaiOperatorName(userNameInput).valid
+                    ? 'bg-slate-900/90 border-rose-400 focus:border-rose-400'
+                    : 'bg-slate-900/90 border-amber-300/60 focus:border-amber-300'
                 }`}
               />
+              {operatorBlock.blocked && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold">
+                  <span className="inline-flex items-center gap-1">
+                    <ShieldAlert size={12} className="text-rose-400 shrink-0" />
+                    <span>ถูกบล็อก 5 นาที (กรอกชื่อมั่ว)</span>
+                  </span>
+                  <code className="px-1.5 py-0.5 rounded bg-rose-700/70 text-white font-mono font-black">
+                    {formatCountdownMs(operatorBlock.remainingMs)}
+                  </code>
+                </div>
+              )}
             </div>
 
-            {/* Physical MAC Address (Auto-locked from OS/Agent/LAN, or formatted manual MAC on public HTTPS Desktop; UUID fallback on Mobile) */}
-            {isDesktop || resolvedDisplayMac ? (
+            {/* Physical MAC Address (Desktop PC only; hidden on mobile phones) */}
+            {isDesktop && (
               showMacBadge ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (MAC):</span>
@@ -251,7 +289,7 @@ export function DeviceVerificationGate() {
                       <span>{detecting ? '...' : resolvedDisplayMac}</span>
                       <Lock size={10} className="text-sky-400 shrink-0" />
                     </code>
-                    {!isMacAutoLocked && isDesktop && (
+                    {!isMacAutoLocked && (
                       <button
                         type="button"
                         onClick={() => {
@@ -301,13 +339,6 @@ export function DeviceVerificationGate() {
                   />
                 </div>
               )
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (UUID):</span>
-                <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
-                  <span>{accurateInfo.deviceId.slice(0, 8)}...{accurateInfo.deviceId.slice(-4)}</span>
-                </code>
-              </div>
             )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
@@ -329,11 +360,29 @@ export function DeviceVerificationGate() {
           {/* Confirm Button */}
           <button
             type="submit"
-            disabled={submitting || detecting}
-            className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 hover:brightness-105 active:scale-[0.98] text-[#0b2545] font-black text-sm sm:text-base border border-amber-200/80 shadow-[0_12px_28px_-6px_rgba(245,158,11,0.5)] inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+            disabled={submitting || detecting || operatorBlock.blocked}
+            className={`w-full py-3.5 px-5 rounded-xl font-black text-sm sm:text-base border inline-flex items-center justify-center gap-2 transition-all ${
+              operatorBlock.blocked
+                ? 'bg-slate-700 text-slate-300 border-slate-500 cursor-not-allowed opacity-80'
+                : 'bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 hover:brightness-105 active:scale-[0.98] text-[#0b2545] border-amber-200/80 shadow-[0_12px_28px_-6px_rgba(245,158,11,0.5)] cursor-pointer disabled:opacity-60'
+            }`}
           >
-            {submitting ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
-            <span>{submitting ? 'กำลังบันทึกเข้าฐานข้อมูล ร.พ....' : 'ยืนยันอุปกรณ์และเข้าสู่ระบบ'}</span>
+            {operatorBlock.blocked ? (
+              <>
+                <ShieldAlert size={18} />
+                <span>ถูกบล็อกชั่วคราว ({formatCountdownMs(operatorBlock.remainingMs)})</span>
+              </>
+            ) : submitting ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                <span>กำลังบันทึกเข้าฐานข้อมูล ร.พ....</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 size={18} />
+                <span>ยืนยัน</span>
+              </>
+            )}
           </button>
         </form>
       </div>

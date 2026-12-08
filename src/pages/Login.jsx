@@ -5,15 +5,20 @@ import { db } from '../firebase';
 import { ref, get, onValue, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Pencil, User } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
 import {
+    clearOperatorBlock,
     detectAccurateDeviceInfo,
+    formatCountdownMs,
     formatMacInput,
     getAccessTimestampInfo,
+    getOperatorBlockState,
     MOBILE_PHONE_BRANDS,
     normalizeMacAddress,
+    recordInvalidOperatorAttempt,
+    validateThaiOperatorName,
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 
@@ -51,6 +56,7 @@ export default function Login() {
     const [editingMacAddress, setEditingMacAddress] = useState(false);
     const [confirmingDevice, setConfirmingDevice] = useState(false);
     const [confirmError, setConfirmError] = useState('');
+    const [operatorBlock, setOperatorBlock] = useState(() => getOperatorBlockState());
     const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
     const userNameInputRef = useRef(null);
     const autoLoginStartedRef = useRef(false);
@@ -58,7 +64,11 @@ export default function Login() {
     useEffect(() => {
         if (!autoLoginState.active) return undefined;
         setAccessClock(getAccessTimestampInfo());
-        const timer = setInterval(() => setAccessClock(getAccessTimestampInfo()), 1000);
+        setOperatorBlock(getOperatorBlockState());
+        const timer = setInterval(() => {
+            setAccessClock(getAccessTimestampInfo());
+            setOperatorBlock(getOperatorBlockState());
+        }, 1000);
         return () => clearInterval(timer);
     }, [autoLoginState.active]);
 
@@ -197,6 +207,63 @@ export default function Login() {
         }
     }, [currentUser, deviceLoading, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
 
+    async function startQrDeviceGateFirst(rawCreds) {
+        try {
+            let latestFirebaseCreds = firebaseQrCreds;
+            try {
+                const publicSnap = await get(ref(db, 'settings/qrAutoLoginPublic'));
+                if (publicSnap.exists()) {
+                    const decoded = decodeAutoLoginToken(publicSnap.val()?.token);
+                    if (decoded?.username && decoded?.password) {
+                        latestFirebaseCreds = decoded;
+                        setFirebaseQrCreds(decoded);
+                    }
+                }
+            } catch {
+                // Keep existing state if public rules not yet published
+            }
+
+            const creds =
+                rawCreds &&
+                rawCreds.username &&
+                rawCreds.username === latestFirebaseCreds.username
+                    ? latestFirebaseCreds
+                    : rawCreds || latestFirebaseCreds;
+
+            const signedEmail = await authenticateAccount(creds.username, creds.password);
+            const detectedDevice = await detectAccurateDeviceInfo();
+            const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
+
+            setUserNameInput(
+                detectedDevice?.userName && validateThaiOperatorName(detectedDevice.userName).valid
+                    ? detectedDevice.userName
+                    : ''
+            );
+            setMobileBrandInput(
+                detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : ''
+            );
+            setMacAddressInput(detectedDevice?.macAddress || '');
+            setEditingMacAddress(false);
+            setConfirmError('');
+            setOperatorBlock(getOperatorBlockState());
+            setAutoLoginState({
+                active: true,
+                company: null,
+                partnerId: creds.username.toUpperCase(),
+                partnerName: 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท',
+                statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
+                device: detectedDevice,
+                dest,
+                success: true
+            });
+            setShowPartnerModal(false);
+        } catch (err) {
+            console.error('QR auto-login gate error:', err);
+            setError(err?.message || 'ไม่สามารถเข้าสู่ระบบอัตโนมัติได้');
+            setShowErrorModal(true);
+        }
+    }
+
     useEffect(() => {
         const qrToken = searchParams.get('qr');
         const legacyAuto = searchParams.get('auto');
@@ -211,19 +278,41 @@ export default function Login() {
         if (!creds || autoLoginStartedRef.current) return;
         autoLoginStartedRef.current = true;
 
-        // Immediately prompt mandatory Partner Company selection with Hospital Logo when QR is scanned
+        // Strictly gate with Image 2 (Device & Thai Operator Name) BEFORE Partner Company selection
         setPendingQrCreds(creds);
-        setPartnerModalError('');
-        setShowPartnerModal(true);
+        startQrDeviceGateFirst(creds);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchParams]);
 
     async function handleSelectPartnerAndLogin(company) {
-        const creds = pendingQrCreds || firebaseQrCreds;
         setSelectingCompanyId(company.id);
         setPartnerModalError('');
 
         try {
             selectPartnerCompany(company);
+
+            // Always prefer the latest Firebase QR credentials if available
+            let latestFirebaseCreds = firebaseQrCreds;
+            try {
+                const publicSnap = await get(ref(db, 'settings/qrAutoLoginPublic'));
+                if (publicSnap.exists()) {
+                    const decoded = decodeAutoLoginToken(publicSnap.val()?.token);
+                    if (decoded?.username && decoded?.password) {
+                        latestFirebaseCreds = decoded;
+                        setFirebaseQrCreds(decoded);
+                    }
+                }
+            } catch {
+                // Keep existing state if public rules not yet published
+            }
+
+            const creds =
+                pendingQrCreds &&
+                pendingQrCreds.username &&
+                pendingQrCreds.username === latestFirebaseCreds.username
+                    ? latestFirebaseCreds
+                    : pendingQrCreds || latestFirebaseCreds;
+
             const signedEmail = await authenticateAccount(creds.username, creds.password);
             const detectedDevice = await detectAccurateDeviceInfo();
             const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
@@ -238,7 +327,7 @@ export default function Login() {
             setAutoLoginState({
                 active: true,
                 company,
-                partnerId: company.partnerId || creds.username,
+                partnerId: company.partnerId || latestFirebaseCreds.username,
                 partnerName: company.name,
                 statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
                 device: detectedDevice,
@@ -256,6 +345,13 @@ export default function Login() {
 
     async function handleConfirmDeviceAndEnter() {
         if (confirmingDevice) return;
+        const currentBlock = getOperatorBlockState();
+        if (currentBlock.blocked) {
+            setOperatorBlock(currentBlock);
+            setConfirmError(`กรอกชื่อผู้ใช้งานไม่ถูกต้องหลายครั้ง กรุณารออีก ${formatCountdownMs(currentBlock.remainingMs)} นาที`);
+            return;
+        }
+
         const dev = autoLoginState.device;
         const isDesktop = dev?.deviceType === 'desktop';
         const isMobileOrTablet = !isDesktop;
@@ -268,9 +364,21 @@ export default function Login() {
             return;
         }
 
-        const cleanUserName = (userNameInput || '').trim();
-        if (cleanUserName.length < 2) {
-            setConfirmError('กรุณาระบุชื่อผู้ใช้งาน * ให้ครบถ้วนก่อนยืนยันเข้าสู่ระบบ');
+        const nameCheck = validateThaiOperatorName(userNameInput);
+        if (!nameCheck.valid) {
+            const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
+            setOperatorBlock(strikeResult);
+            if (strikeResult.blocked) {
+                setConfirmError(
+                    `ตรวจพบการกรอกชื่อไม่ถูกต้อง/ใส่มั่วครบ ${strikeResult.strikes} ครั้ง ระบบบล็อกชั่วคราว 5 นาที (${formatCountdownMs(strikeResult.remainingMs)})`
+                );
+            } else {
+                const remainInfo =
+                    nameCheck.isGibberish && typeof strikeResult.remainingAttempts === 'number'
+                        ? ` (ผิดซ้ำอีก ${strikeResult.remainingAttempts} ครั้งจะถูกบล็อก 5 นาที)`
+                        : '';
+                setConfirmError(`${nameCheck.reason}${remainInfo}`);
+            }
             userNameInputRef.current?.focus();
             return;
         }
@@ -282,11 +390,13 @@ export default function Login() {
             return;
         }
 
+        clearOperatorBlock();
+        setOperatorBlock({ blocked: false, until: 0, remainingMs: 0, strikes: 0 });
         setConfirmError('');
         setConfirmingDevice(true);
         try {
             await trustCurrentDevice(autoLoginState.company, {
-                userName: cleanUserName,
+                userName: nameCheck.cleanName,
                 computerName: dev?.computerName || '',
                 macAddress: cleanMac,
                 deviceBrand: cleanBrand,
@@ -302,8 +412,7 @@ export default function Login() {
 
     function handleOpenQrPartnerLogin() {
         setPendingQrCreds(firebaseQrCreds);
-        setPartnerModalError('');
-        setShowPartnerModal(true);
+        startQrDeviceGateFirst(firebaseQrCreds);
     }
 
     async function handleSubmit(e) {
@@ -371,40 +480,46 @@ export default function Login() {
                                 filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.18))',
                             }}
                         />
-                        <span style={{
-                            position: 'absolute',
-                            bottom: '2px',
-                            right: '2px',
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '999px',
-                            background: 'linear-gradient(135deg, #10b981, #059669)',
-                            border: '2.5px solid #fef08a',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxShadow: '0 4px 12px rgba(16,185,129,0.55)',
-                        }}>
-                            <CheckCircle2 size={17} color="#ffffff" />
-                        </span>
                     </div>
 
-                    {/* Prominent Status Message */}
+                    {/* Prominent Status Pill + Verified Checkmark Badge (Centered) */}
                     <div style={{
-                        display: 'inline-flex',
+                        display: 'flex',
                         alignItems: 'center',
-                        gap: '6px',
-                        padding: '4px 12px',
-                        borderRadius: '999px',
-                        background: 'rgba(16,185,129,0.18)',
-                        border: '1px solid rgba(52,211,153,0.45)',
-                        color: '#6ee7b7',
-                        fontSize: '0.78rem',
-                        fontWeight: 800,
-                        marginBottom: '0.55rem',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        marginBottom: '0.6rem',
+                        flexWrap: 'wrap',
                     }}>
-                        <Lock size={12} />
-                        <span>{autoLoginState.statusText}</span>
+                        <div style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '5px 13px',
+                            borderRadius: '999px',
+                            background: 'rgba(16,185,129,0.18)',
+                            border: '1px solid rgba(52,211,153,0.45)',
+                            color: '#6ee7b7',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                        }}>
+                            <Lock size={12} />
+                            <span>{autoLoginState.statusText}</span>
+                        </div>
+                        <span style={{
+                            width: '28px',
+                            height: '28px',
+                            borderRadius: '999px',
+                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            border: '2px solid #fef08a',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 12px rgba(16,185,129,0.45)',
+                            flexShrink: 0,
+                        }}>
+                            <CheckCircle2 size={15} color="#ffffff" />
+                        </span>
                     </div>
 
                     <h4 style={{
@@ -433,22 +548,18 @@ export default function Login() {
                         gap: '9px',
                         marginBottom: '1rem',
                     }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัส ID คู่ค้า:</span>
-                            <span style={{ color: '#fde68a', fontWeight: 800, textAlign: 'right' }}>
-                                <code style={{
-                                    background: 'rgba(251,191,36,0.18)',
-                                    border: '1px solid rgba(251,191,36,0.45)',
-                                    color: '#fef08a',
-                                    padding: '2px 7px',
-                                    borderRadius: '6px',
-                                    marginRight: '6px',
-                                    fontSize: '0.76rem',
-                                }}>
-                                    {autoLoginState.partnerId}
-                                </code>
-                                {autoLoginState.partnerName}
-                            </span>
+                        {/* Centered Notice (Mark 1) */}
+                        <div style={{
+                            textAlign: 'center',
+                            color: '#fde68a',
+                            fontWeight: 800,
+                            fontSize: '0.82rem',
+                            paddingBottom: '8px',
+                            borderBottom: '1px solid rgba(255,255,255,0.12)',
+                        }}>
+                            {autoLoginState.company
+                                ? `${autoLoginState.partnerId} • ${autoLoginState.partnerName}`
+                                : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
                         </div>
 
                         {/* Mark 1: Brand / Model (15 exact mobile brands for phones, OS model for PC) */}
@@ -518,7 +629,7 @@ export default function Login() {
                                     }}
                                 >
                                     <User size={13} color="#fbbf24" />
-                                    <span>ชื่อผู้ใช้งาน</span>
+                                    <span>ชื่อผู้ใช้งาน (ภาษาไทยเท่านั้น)</span>
                                     <span style={{ color: '#fb7185', fontWeight: 900, fontSize: '0.95rem', lineHeight: 1 }}>*</span>
                                 </label>
                                 <span style={{
@@ -530,7 +641,7 @@ export default function Login() {
                                     fontSize: '0.66rem',
                                     fontWeight: 800,
                                 }}>
-                                    * บังคับกรอก
+                                    * บังคับภาษาไทย
                                 </span>
                             </div>
                             <input
@@ -538,31 +649,63 @@ export default function Login() {
                                 id="nkp-login-operator-name"
                                 type="text"
                                 required
+                                disabled={operatorBlock.blocked || confirmingDevice}
                                 value={userNameInput}
                                 onChange={(e) => {
                                     setUserNameInput(e.target.value);
                                     if (confirmError) setConfirmError('');
                                 }}
-                                placeholder="ระบุชื่อ-นามสกุล ผู้เข้าใช้งาน *"
+                                placeholder="ระบุชื่อ-นามสกุล ภาษาไทยเท่านั้น *"
                                 autoComplete="name"
                                 style={{
                                     width: '100%',
                                     padding: '8px 11px',
                                     borderRadius: '10px',
-                                    background: 'rgba(15,23,42,0.88)',
-                                    border: confirmError && userNameInput.trim().length < 2
+                                    background: operatorBlock.blocked ? 'rgba(127,29,29,0.35)' : 'rgba(15,23,42,0.88)',
+                                    border: operatorBlock.blocked || (confirmError && !validateThaiOperatorName(userNameInput).valid)
                                         ? '1.5px solid #fb7185'
                                         : '1.5px solid rgba(251,191,36,0.6)',
                                     color: '#fef08a',
                                     fontSize: '0.82rem',
                                     fontWeight: 700,
                                     outline: 'none',
+                                    opacity: operatorBlock.blocked ? 0.65 : 1,
+                                    cursor: operatorBlock.blocked ? 'not-allowed' : 'text',
                                 }}
                             />
+                            {operatorBlock.blocked && (
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '8px',
+                                    padding: '6px 10px',
+                                    borderRadius: '9px',
+                                    background: 'rgba(225,29,72,0.22)',
+                                    border: '1px solid rgba(251,113,133,0.55)',
+                                    color: '#fecdd3',
+                                    fontSize: '0.73rem',
+                                    fontWeight: 800,
+                                }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                        <ShieldAlert size={13} color="#fb7185" />
+                                        <span>ถูกบล็อก 5 นาที (กรอกชื่อมั่ว)</span>
+                                    </span>
+                                    <code style={{
+                                        color: '#ffffff',
+                                        background: 'rgba(190,18,60,0.6)',
+                                        padding: '2px 7px',
+                                        borderRadius: '6px',
+                                        fontWeight: 900,
+                                    }}>
+                                        {formatCountdownMs(operatorBlock.remainingMs)}
+                                    </code>
+                                </div>
+                            )}
                         </div>
 
-                        {/* Physical MAC Address (Auto-locked from OS/Agent/LAN, or formatted manual MAC on public HTTPS Desktop; UUID fallback on Mobile) */}
-                        {autoLoginState.device?.deviceType === 'desktop' || autoLoginState.device?.macAddress ? (
+                        {/* Physical MAC Address (Desktop PC only; hidden on mobile phones) */}
+                        {autoLoginState.device?.deviceType === 'desktop' && (
                             autoLoginState.device?.macAddressAuto || (!editingMacAddress && normalizeMacAddress(macAddressInput || autoLoginState.device?.macAddress || '')) ? (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                     <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>
@@ -585,7 +728,7 @@ export default function Login() {
                                             <span>{normalizeMacAddress(macAddressInput || autoLoginState.device?.macAddress || '')}</span>
                                             <Lock size={10} color="#38bdf8" style={{ flexShrink: 0 }} />
                                         </code>
-                                        {!autoLoginState.device?.macAddressAuto && autoLoginState.device?.deviceType === 'desktop' && (
+                                        {!autoLoginState.device?.macAddressAuto && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -669,22 +812,7 @@ export default function Login() {
                                     />
                                 </div>
                             )
-                        ) : autoLoginState.device?.deviceId ? (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัสอุปกรณ์ (UUID):</span>
-                                <code style={{
-                                    color: '#7dd3fc',
-                                    background: 'rgba(56,189,248,0.12)',
-                                    border: '1px solid rgba(56,189,248,0.35)',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 800,
-                                }}>
-                                    {autoLoginState.device.deviceId.slice(0, 8)}...{autoLoginState.device.deviceId.slice(-4)}
-                                </code>
-                            </div>
-                        ) : null}
+                        )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
                                 <Clock size={12} color="#38bdf8" /> วันเวลาที่เข้าใช้งาน:
@@ -710,30 +838,39 @@ export default function Login() {
                         </div>
                     )}
 
-                    {/* Manual User Confirmation Button (Pinned until clicked) */}
+                    {/* Manual User Confirmation Button (Pinned until clicked & blocked 5 min on gibberish) */}
                     <button
                         type="button"
-                        disabled={confirmingDevice}
+                        disabled={confirmingDevice || operatorBlock.blocked}
                         onClick={handleConfirmDeviceAndEnter}
                         style={{
                             width: '100%',
                             padding: '12px 18px',
                             borderRadius: '14px',
-                            background: 'linear-gradient(135deg, #facc15, #f59e0b)',
-                            color: '#0b2545',
-                            border: '1px solid rgba(254,240,138,0.85)',
+                            background: operatorBlock.blocked
+                                ? 'linear-gradient(135deg, #475569, #334155)'
+                                : 'linear-gradient(135deg, #facc15, #f59e0b)',
+                            color: operatorBlock.blocked ? '#cbd5e1' : '#0b2545',
+                            border: operatorBlock.blocked
+                                ? '1px solid rgba(148,163,184,0.4)'
+                                : '1px solid rgba(254,240,138,0.85)',
                             fontWeight: 900,
                             fontSize: '0.94rem',
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '8px',
-                            cursor: confirmingDevice ? 'wait' : 'pointer',
-                            opacity: confirmingDevice ? 0.8 : 1,
-                            boxShadow: '0 10px 24px -6px rgba(245,158,11,0.55)',
+                            cursor: operatorBlock.blocked ? 'not-allowed' : confirmingDevice ? 'wait' : 'pointer',
+                            opacity: confirmingDevice || operatorBlock.blocked ? 0.8 : 1,
+                            boxShadow: operatorBlock.blocked ? 'none' : '0 10px 24px -6px rgba(245,158,11,0.55)',
                         }}
                     >
-                        {confirmingDevice ? (
+                        {operatorBlock.blocked ? (
+                            <>
+                                <ShieldAlert size={17} />
+                                <span>ถูกบล็อกชั่วคราว ({formatCountdownMs(operatorBlock.remainingMs)})</span>
+                            </>
+                        ) : confirmingDevice ? (
                             <>
                                 <Loader2 size={17} className="animate-spin" />
                                 <span>กำลังบันทึกและยืนยันอุปกรณ์...</span>
@@ -741,7 +878,7 @@ export default function Login() {
                         ) : (
                             <>
                                 <CheckCircle2 size={17} />
-                                <span>ยืนยันอุปกรณ์และเข้าสู่ระบบ</span>
+                                <span>ยืนยัน</span>
                                 <ArrowRight size={16} />
                             </>
                         )}
