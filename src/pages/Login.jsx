@@ -146,9 +146,9 @@ export default function Login() {
         }
     }
 
-    // Generate QR Code directly on Login page for partner auto-login (user: itt / itt123456)
+    // Generate QR Code directly on Login page for partner auto-login (user: itt / ittitt12345678)
     useEffect(() => {
-        const qrTarget = buildAutoLoginUrl(window.location.origin, 'itt', 'itt123456');
+        const qrTarget = buildAutoLoginUrl(window.location.origin, 'itt', 'ittitt12345678');
         QRCode.toDataURL(qrTarget, {
             width: 640,
             margin: 1,
