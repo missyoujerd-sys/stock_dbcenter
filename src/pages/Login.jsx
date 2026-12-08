@@ -8,7 +8,7 @@ import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCirc
 import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Monitor, Pencil } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
-import { detectAccurateDeviceInfo, getAccessTimestampInfo } from '../utils/deviceHelper';
+import { detectAccurateDeviceInfo, formatMacInput, getAccessTimestampInfo, normalizeMacAddress } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 
 export default function Login() {
@@ -38,6 +38,8 @@ export default function Login() {
     });
     const [computerNameInput, setComputerNameInput] = useState('');
     const [editingComputerName, setEditingComputerName] = useState(false);
+    const [macAddressInput, setMacAddressInput] = useState('');
+    const [editingMacAddress, setEditingMacAddress] = useState(false);
     const [confirmingDevice, setConfirmingDevice] = useState(false);
     const [confirmError, setConfirmError] = useState('');
     const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
@@ -199,6 +201,8 @@ export default function Login() {
 
             setComputerNameInput(initialComputerName);
             setEditingComputerName(false);
+            setMacAddressInput(detectedDevice?.macAddress || '');
+            setEditingMacAddress(false);
             setConfirmError('');
             setAutoLoginState({
                 active: true,
@@ -222,7 +226,8 @@ export default function Login() {
     async function handleConfirmDeviceAndEnter() {
         if (confirmingDevice) return;
         const dev = autoLoginState.device;
-        const needsManualComputerName = dev?.deviceType === 'desktop' && !dev?.computerNameAuto && (!dev?.computerName || editingComputerName);
+        const isDesktop = dev?.deviceType === 'desktop';
+        const needsManualComputerName = isDesktop && !dev?.computerNameAuto && (!dev?.computerName || editingComputerName);
         const cleanComputerName = (computerNameInput || '').trim();
 
         if (needsManualComputerName && !cleanComputerName) {
@@ -230,10 +235,17 @@ export default function Login() {
             return;
         }
 
+        const cleanMac = normalizeMacAddress(macAddressInput || dev?.macAddress || '');
+        const needsManualMac = isDesktop && !dev?.macAddressAuto;
+        if (needsManualMac && !cleanMac) {
+            setConfirmError('กรุณาระบุ MAC เครื่องให้ครบ 12 หลัก เช่น 60-45-CB-9D-20-2C');
+            return;
+        }
+
         setConfirmError('');
         setConfirmingDevice(true);
         try {
-            await trustCurrentDevice(autoLoginState.company, cleanComputerName);
+            await trustCurrentDevice(autoLoginState.company, cleanComputerName, cleanMac);
             navigate(autoLoginState.dest || '/job-search', { replace: true });
         } catch (err) {
             console.error('Device confirm error:', err);
@@ -511,11 +523,117 @@ export default function Login() {
                             </div>
                         )}
 
-                        {(autoLoginState.device?.macAddress || autoLoginState.device?.deviceId) && (
+                        {/* Physical MAC Address (Auto-locked from OS/Agent/LAN, or formatted manual MAC on public HTTPS Desktop; UUID fallback on Mobile) */}
+                        {autoLoginState.device?.deviceType === 'desktop' || autoLoginState.device?.macAddress ? (
+                            autoLoginState.device?.macAddressAuto || (!editingMacAddress && normalizeMacAddress(macAddressInput || autoLoginState.device?.macAddress || '')) ? (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                    <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>
+                                        รหัสอุปกรณ์ (MAC):
+                                    </span>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', minWidth: 0 }}>
+                                        <code style={{
+                                            color: '#7dd3fc',
+                                            background: 'rgba(56,189,248,0.12)',
+                                            border: '1px solid rgba(56,189,248,0.35)',
+                                            padding: '2px 8px',
+                                            borderRadius: '6px',
+                                            fontSize: '0.74rem',
+                                            fontWeight: 800,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '5px',
+                                            letterSpacing: '0.02em',
+                                        }}>
+                                            <span>{normalizeMacAddress(macAddressInput || autoLoginState.device?.macAddress || '')}</span>
+                                            <Lock size={10} color="#38bdf8" style={{ flexShrink: 0 }} />
+                                        </code>
+                                        {!autoLoginState.device?.macAddressAuto && autoLoginState.device?.deviceType === 'desktop' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditingMacAddress(true);
+                                                    setConfirmError('');
+                                                }}
+                                                title="แก้ไข MAC เครื่อง"
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '3px',
+                                                    padding: '3px 7px',
+                                                    borderRadius: '6px',
+                                                    background: 'rgba(255,255,255,0.1)',
+                                                    border: '1px solid rgba(255,255,255,0.22)',
+                                                    color: '#e2e8f0',
+                                                    fontSize: '0.68rem',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                <Pencil size={10} />
+                                                <span>แก้ไข</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '2px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                        <label htmlFor="nkp-login-mac-address" style={{ color: '#7dd3fc', fontWeight: 700, fontSize: '0.76rem', margin: 0 }}>
+                                            รหัสอุปกรณ์ (MAC):
+                                        </label>
+                                        {editingMacAddress && normalizeMacAddress(macAddressInput) ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingMacAddress(false)}
+                                                style={{
+                                                    padding: '1px 7px',
+                                                    borderRadius: '6px',
+                                                    background: 'rgba(16,185,129,0.2)',
+                                                    border: '1px solid rgba(52,211,153,0.45)',
+                                                    color: '#6ee7b7',
+                                                    fontSize: '0.68rem',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                ตกลง
+                                            </button>
+                                        ) : (
+                                            <span style={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>Physical address</span>
+                                        )}
+                                    </div>
+                                    <input
+                                        id="nkp-login-mac-address"
+                                        type="text"
+                                        autoFocus={editingMacAddress}
+                                        value={macAddressInput}
+                                        onChange={(e) => {
+                                            setMacAddressInput(formatMacInput(e.target.value));
+                                            if (confirmError) setConfirmError('');
+                                        }}
+                                        placeholder="เช่น 60-45-CB-9D-20-2C"
+                                        maxLength={17}
+                                        autoComplete="off"
+                                        style={{
+                                            width: '100%',
+                                            padding: '7px 10px',
+                                            borderRadius: '9px',
+                                            background: 'rgba(15,23,42,0.85)',
+                                            border: '1px solid rgba(56,189,248,0.55)',
+                                            color: '#7dd3fc',
+                                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            letterSpacing: '0.04em',
+                                            outline: 'none',
+                                        }}
+                                    />
+                                </div>
+                            )
+                        ) : autoLoginState.device?.deviceId ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>
-                                    {autoLoginState.device?.macAddress ? 'รหัสอุปกรณ์ (MAC):' : 'รหัสอุปกรณ์ (UUID):'}
-                                </span>
+                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัสอุปกรณ์ (UUID):</span>
                                 <code style={{
                                     color: '#7dd3fc',
                                     background: 'rgba(56,189,248,0.12)',
@@ -524,22 +642,11 @@ export default function Login() {
                                     borderRadius: '6px',
                                     fontSize: '0.74rem',
                                     fontWeight: 800,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '5px',
-                                    letterSpacing: '0.02em',
                                 }}>
-                                    <span>
-                                        {autoLoginState.device?.macAddress
-                                            ? autoLoginState.device.macAddress
-                                            : `${autoLoginState.device.deviceId.slice(0, 8)}...${autoLoginState.device.deviceId.slice(-4)}`}
-                                    </span>
-                                    {autoLoginState.device?.macAddress && (
-                                        <Lock size={10} color="#38bdf8" style={{ flexShrink: 0 }} />
-                                    )}
+                                    {autoLoginState.device.deviceId.slice(0, 8)}...{autoLoginState.device.deviceId.slice(-4)}
                                 </code>
                             </div>
-                        )}
+                        ) : null}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
                                 <Clock size={12} color="#38bdf8" /> วันเวลาที่เข้าใช้งาน:

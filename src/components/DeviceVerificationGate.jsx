@@ -14,7 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { detectAccurateDeviceInfo, getAccessTimestampInfo, getFriendlyDeviceLabel } from '../utils/deviceHelper';
+import {
+  detectAccurateDeviceInfo,
+  formatMacInput,
+  getAccessTimestampInfo,
+  getFriendlyDeviceLabel,
+  normalizeMacAddress,
+} from '../utils/deviceHelper';
 
 /**
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
@@ -24,6 +30,8 @@ export function DeviceVerificationGate() {
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
   const [computerNameInput, setComputerNameInput] = useState(deviceInfo?.computerName || '');
   const [editingComputerName, setEditingComputerName] = useState(false);
+  const [macAddressInput, setMacAddressInput] = useState(deviceInfo?.macAddress || '');
+  const [editingMacAddress, setEditingMacAddress] = useState(false);
   const [detecting, setDetecting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
@@ -44,6 +52,7 @@ export function DeviceVerificationGate() {
             info.computerName ||
             (info.deviceType !== 'desktop' ? info.accurateDeviceName || '' : '');
           setComputerNameInput(initialName);
+          setMacAddressInput(info.macAddress || '');
         }
       })
       .finally(() => {
@@ -67,10 +76,14 @@ export function DeviceVerificationGate() {
     : '';
 
   const lockedDeviceName = accurateInfo?.accurateDeviceName || deviceInfo.friendlyName;
-  const isComputerNameAutoLocked = Boolean(accurateInfo?.computerNameAuto || accurateInfo?.deviceType !== 'desktop');
+  const isDesktop = accurateInfo?.deviceType === 'desktop';
+  const isComputerNameAutoLocked = Boolean(accurateInfo?.computerNameAuto || !isDesktop);
   const showComputerNameBadge = Boolean(
     isComputerNameAutoLocked || (!editingComputerName && (computerNameInput || accurateInfo?.computerName))
   );
+  const resolvedDisplayMac = normalizeMacAddress(macAddressInput || accurateInfo?.macAddress || '');
+  const isMacAutoLocked = Boolean(accurateInfo?.macAddressAuto);
+  const showMacBadge = Boolean(isMacAutoLocked || (!editingMacAddress && resolvedDisplayMac));
 
   const handleTrustDevice = async (e) => {
     e.preventDefault();
@@ -80,10 +93,15 @@ export function DeviceVerificationGate() {
       setLocalError('กรุณาระบุชื่อเครื่อง (Device Name) เช่น comp_AcerN4640G');
       return;
     }
+    const cleanMac = normalizeMacAddress(macAddressInput || accurateInfo?.macAddress || '');
+    if (isDesktop && !isMacAutoLocked && !cleanMac) {
+      setLocalError('กรุณาระบุ MAC เครื่องให้ครบ 12 หลัก เช่น 60-45-CB-9D-20-2C');
+      return;
+    }
     setLocalError('');
     setSubmitting(true);
     try {
-      await trustCurrentDevice(partnerCompany, cleanComputerName);
+      await trustCurrentDevice(partnerCompany, cleanComputerName, cleanMac);
     } catch (err) {
       setLocalError(err?.message || 'ไม่สามารถบันทึกการยืนยันอุปกรณ์ได้ กรุณาลองใหม่อีกครั้ง');
     } finally {
@@ -212,19 +230,74 @@ export function DeviceVerificationGate() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-semibold shrink-0">
-                {accurateInfo?.macAddress ? 'รหัสอุปกรณ์ (MAC):' : 'รหัสอุปกรณ์ (UUID):'}
-              </span>
-              <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
-                <span>
-                  {accurateInfo?.macAddress
-                    ? accurateInfo.macAddress
-                    : `${accurateInfo.deviceId.slice(0, 8)}...${accurateInfo.deviceId.slice(-4)}`}
-                </span>
-                {accurateInfo?.macAddress && <Lock size={10} className="text-sky-400 shrink-0" />}
-              </code>
-            </div>
+            {/* Physical MAC Address (Auto-locked from OS/Agent/LAN, or formatted manual MAC on public HTTPS Desktop; UUID fallback on Mobile) */}
+            {isDesktop || resolvedDisplayMac ? (
+              showMacBadge ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (MAC):</span>
+                  <div className="inline-flex items-center gap-1.5 min-w-0 justify-end">
+                    <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
+                      <span>{detecting ? '...' : resolvedDisplayMac}</span>
+                      <Lock size={10} className="text-sky-400 shrink-0" />
+                    </code>
+                    {!isMacAutoLocked && isDesktop && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMacAddress(true);
+                          setLocalError('');
+                        }}
+                        title="แก้ไข MAC เครื่อง"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-[10.5px] font-bold cursor-pointer shrink-0"
+                      >
+                        <Pencil size={10} />
+                        <span>แก้ไข</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="nkp-gate-mac-address" className="text-sky-300 font-bold text-[11.5px] m-0">
+                      รหัสอุปกรณ์ (MAC):
+                    </label>
+                    {editingMacAddress && normalizeMacAddress(macAddressInput) ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditingMacAddress(false)}
+                        className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        ตกลง
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 font-semibold">Physical address</span>
+                    )}
+                  </div>
+                  <input
+                    id="nkp-gate-mac-address"
+                    type="text"
+                    autoFocus={editingMacAddress}
+                    value={macAddressInput}
+                    onChange={(e) => {
+                      setMacAddressInput(formatMacInput(e.target.value));
+                      if (localError) setLocalError('');
+                    }}
+                    placeholder="เช่น 60-45-CB-9D-20-2C"
+                    maxLength={17}
+                    autoComplete="off"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-sky-400/55 text-sky-300 font-mono text-xs font-bold tracking-wider placeholder:text-slate-500 outline-none focus:border-sky-300"
+                  />
+                </div>
+              )
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (UUID):</span>
+                <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
+                  <span>{accurateInfo.deviceId.slice(0, 8)}...{accurateInfo.deviceId.slice(-4)}</span>
+                </code>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
                 <Clock size={12} className="text-sky-400" />
