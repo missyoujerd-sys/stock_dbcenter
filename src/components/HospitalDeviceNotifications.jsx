@@ -333,7 +333,12 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                             รุ่นอุปกรณ์: {n.deviceName}{n.osName ? ` • ${n.osName}` : ''}
                           </div>
                           <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                            UUID: <span className="font-mono">{n.deviceId?.slice(0, 8)}</span> • บันทึกเมื่อ: {n.accessThai || formatThaiDateTime(n.createdAt)}
+                            {n.macAddress ? (
+                              <>MAC: <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">{n.macAddress}</span></>
+                            ) : (
+                              <>UUID: <span className="font-mono">{n.deviceId?.slice(0, 8)}</span></>
+                            )}
+                            {' • '}บันทึกเมื่อ: {n.accessThai || formatThaiDateTime(n.createdAt)}
                           </div>
                         </div>
                       </div>
@@ -386,7 +391,11 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                             <span>{dev.deviceName}{dev.osName ? ` • ${dev.osName}` : ''}</span>
                           </div>
                           <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                            UUID: <span className="font-mono">{dev.deviceId?.slice(0, 8)}</span>
+                            {dev.macAddress ? (
+                              <>MAC: <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">{dev.macAddress}</span></>
+                            ) : (
+                              <>UUID: <span className="font-mono">{dev.deviceId?.slice(0, 8)}</span></>
+                            )}
                             {' • '}เข้าล่าสุด: {dev.lastLoginThai || formatThaiDateTime(dev.lastLogin)}
                             {dev.loginCount ? ` (${dev.loginCount} ครั้ง)` : ''}
                           </div>
@@ -464,7 +473,12 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                           )}
                         </div>
                         <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                          {log.deviceName}{log.osName ? ` • ${log.osName}` : ''} • UUID: <span className="font-mono">{log.deviceId?.slice(0, 8)}</span>
+                          {log.deviceName}{log.osName ? ` • ${log.osName}` : ''} •{' '}
+                          {log.macAddress ? (
+                            <>MAC: <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">{log.macAddress}</span></>
+                          ) : (
+                            <>UUID: <span className="font-mono">{log.deviceId?.slice(0, 8)}</span></>
+                          )}
                         </div>
                       </div>
                     </div>

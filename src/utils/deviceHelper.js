@@ -4,6 +4,7 @@
 
 const DEVICE_ID_STORAGE_KEY = 'app_device_id';
 const COMPUTER_NAME_STORAGE_KEY = 'app_computer_name';
+const MAC_ADDRESS_STORAGE_KEY = 'app_device_mac';
 const THAI_SHORT_MONTHS = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
   'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
@@ -91,6 +92,32 @@ function generateUuidFallback() {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
+}
+
+export function normalizeMacAddress(value = '') {
+  const clean = String(value || '').trim().replace(/:/g, '-').toUpperCase();
+  if (!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(clean)) return '';
+  if (clean === '00-00-00-00-00-00' || clean === 'FF-FF-FF-FF-FF-FF') return '';
+  return clean;
+}
+
+export function getSavedMacAddress() {
+  try {
+    const stored = normalizeMacAddress(localStorage.getItem(MAC_ADDRESS_STORAGE_KEY) || '');
+    return stored;
+  } catch {
+    return '';
+  }
+}
+
+export function saveLockedMacAddress(mac) {
+  const clean = normalizeMacAddress(mac);
+  if (!clean) return;
+  try {
+    localStorage.setItem(MAC_ADDRESS_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage restriction
+  }
 }
 
 export function isGenericDeviceLabel(value = '') {
@@ -332,9 +359,12 @@ export const getDeviceInfo = () => {
   const platform = (typeof navigator !== 'undefined' && navigator.platform) || 'Unknown OS';
   const specs = parseDeviceSpecs(userAgent, platform, null, null);
   const savedComputer = getSavedComputerName();
+  const savedMac = getSavedMacAddress();
 
   return {
     deviceId,
+    macAddress: savedMac,
+    macAddressAuto: false,
     userAgent,
     platform,
     computerName: savedComputer,
@@ -354,14 +384,24 @@ async function fetchLocalSystemDeviceInfo() {
       (await window.electronAPI?.getComputerName?.()) ||
       (await window.electron?.getComputerName?.()) ||
       '';
-    if (electronName) {
-      return { available: true, computerName: String(electronName).trim(), source: 'electron' };
+    const electronMac = normalizeMacAddress(
+      (await window.electronAPI?.getMacAddress?.()) ||
+      (await window.electron?.getMacAddress?.()) ||
+      ''
+    );
+    if (electronName || electronMac) {
+      return {
+        available: true,
+        computerName: String(electronName).trim(),
+        macAddress: electronMac,
+        source: 'electron',
+      };
     }
   } catch {
     // Ignore
   }
 
-  // 2. Localhost / Hospital LAN Vite OS & Native getnameinfo middleware (/api/system-device-info)
+  // 2. Localhost / Hospital LAN Vite OS & Native getnameinfo/ARP middleware (/api/system-device-info)
   const host = (window.location?.hostname || '').toLowerCase();
   const isLocalOrLanHost =
     host === 'localhost' ||
@@ -385,10 +425,12 @@ async function fetchLocalSystemDeviceInfo() {
       if (res.ok) {
         const json = await res.json();
         const resolvedName = (json?.hostname || json?.computerName || '').trim();
-        if (json?.available && resolvedName) {
+        const resolvedMac = normalizeMacAddress(json?.macAddress || '');
+        if (json?.available && (resolvedName || resolvedMac)) {
           return {
             ...json,
             computerName: resolvedName,
+            macAddress: resolvedMac,
             source: json.source || 'local-os',
           };
         }
@@ -405,7 +447,7 @@ async function fetchLocalSystemDeviceInfo() {
 
 /**
  * High-accuracy async detector combining:
- * 1) Local OS Computer Name & Windows build (when running locally / Electron)
+ * 1) Local OS Computer Name, Physical MAC Address & Windows build (when running locally / LAN / Electron)
  * 2) Client Hints High-Entropy Values (Windows 11 vs Windows 10, exact Android model)
  * 3) Saved / URL-supplied Computer Name fallback
  */
@@ -444,11 +486,20 @@ export async function detectAccurateDeviceInfo() {
     saveLockedComputerName(detectedComputerName);
   }
 
+  const detectedMacAddress = normalizeMacAddress(localOs?.macAddress || '');
+  const savedMacAddress = getSavedMacAddress();
+  const macAddress = detectedMacAddress || savedMacAddress || '';
+  if (detectedMacAddress) {
+    saveLockedMacAddress(detectedMacAddress);
+  }
+
   return {
     ...base,
     ...specs,
     computerName,
     computerNameAuto: Boolean(detectedComputerName),
+    macAddress,
+    macAddressAuto: Boolean(detectedMacAddress),
     hostname: localOs?.hostname || '',
     domain: localOs?.domain || '',
     friendlyName: specs.accurateDeviceName,
