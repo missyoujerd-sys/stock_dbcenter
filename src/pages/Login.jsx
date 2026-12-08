@@ -193,7 +193,7 @@ export default function Login() {
     }, [searchParams]);
 
     async function handleSelectPartnerAndLogin(company) {
-        const creds = pendingQrCreds || { username: 'itt', password: 'itt123456' };
+        const creds = pendingQrCreds || { username: 'itt', password: 'ittitt12345678' };
         setSelectingCompanyId(company.id);
         setPartnerModalError('');
 
