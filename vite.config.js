@@ -1,5 +1,6 @@
 import os from 'os'
 import dns from 'dns'
+import { execFile } from 'child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -36,12 +37,88 @@ function extractShortDeviceName(rawHost = '') {
   return dotIdx > 0 ? clean.slice(0, dotIdx) : clean
 }
 
-function getLocalWindowsDevicePayload() {
+function formatMacAddress(raw = '') {
+  const clean = String(raw || '').trim().replace(/:/g, '-').toUpperCase()
+  if (!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(clean)) return ''
+  if (clean === '00-00-00-00-00-00' || clean === 'FF-FF-FF-FF-FF-FF') return ''
+  return clean
+}
+
+function getLocalPhysicalMacAddress(remoteAddress = '') {
+  const targetIp = normalizeIp(remoteAddress)
+  const interfaces = os.networkInterfaces()
+  const virtualPattern = /virtual|vmware|vbox|hyper-v|vethernet|tailscale|wireguard|docker|wsl|loopback|bluetooth|zerotier|hamachi/i
+
+  // 1. Exact adapter matching the connected local IP (e.g. 192.168.7.199)
+  if (targetIp && targetIp !== '127.0.0.1' && targetIp !== '::1') {
+    for (const list of Object.values(interfaces)) {
+      for (const iface of list || []) {
+        if (!iface.internal && normalizeIp(iface.address) === targetIp) {
+          const mac = formatMacAddress(iface.mac)
+          if (mac) return mac
+        }
+      }
+    }
+  }
+
+  // 2. Primary physical non-internal IPv4 adapter (Ethernet / Wi-Fi first)
+  let fallbackMac = ''
+  for (const [name, list] of Object.entries(interfaces)) {
+    const isVirtual = virtualPattern.test(name)
+    for (const iface of list || []) {
+      if (iface.internal) continue
+      const mac = formatMacAddress(iface.mac)
+      if (!mac) continue
+      const isIpv4 = iface.family === 'IPv4' || iface.family === 4
+      if (isIpv4 && !isVirtual) {
+        return mac
+      }
+      if (!fallbackMac && isIpv4) {
+        fallbackMac = mac
+      }
+    }
+  }
+
+  // 3. Any remaining non-internal interface with valid MAC
+  if (!fallbackMac) {
+    for (const list of Object.values(interfaces)) {
+      for (const iface of list || []) {
+        if (iface.internal) continue
+        const mac = formatMacAddress(iface.mac)
+        if (mac) return mac
+      }
+    }
+  }
+
+  return fallbackMac
+}
+
+function resolveLanClientMac(remoteAddress = '') {
+  const cleanIp = normalizeIp(remoteAddress)
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(cleanIp)) return Promise.resolve('')
+  if (cleanIp === '127.0.0.1') return Promise.resolve('')
+
+  return new Promise((resolve) => {
+    execFile('arp', ['-a', cleanIp], { timeout: 900, windowsHide: true }, (err, stdout = '') => {
+      if (err || !stdout) {
+        resolve('')
+        return
+      }
+      const escapedIp = cleanIp.replace(/\./g, '\\.')
+      const lineRegex = new RegExp(`(?:^|\\s)${escapedIp}\\s+([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})`, 'm')
+      const match = String(stdout).match(lineRegex)
+      resolve(match ? formatMacAddress(match[1]) : '')
+    })
+  })
+}
+
+function getLocalWindowsDevicePayload(remoteAddress = '') {
   const hostname = os.hostname().trim()
   const dnsDomain = (process.env.USERDNSDOMAIN || '').trim().toLowerCase()
   const fullComputerName = dnsDomain && !hostname.toLowerCase().endsWith(`.${dnsDomain}`)
     ? `${hostname}.${dnsDomain}`
     : hostname
+  const macAddress = getLocalPhysicalMacAddress(remoteAddress)
   const release = os.release()
   const arch = os.arch() === 'x64' ? 'x64' : os.arch() === 'arm64' ? 'ARM64' : os.arch()
   let osName = os.type()
@@ -69,6 +146,7 @@ function getLocalWindowsDevicePayload() {
     domain: dnsDomain,
     computerName: hostname,
     fullComputerName,
+    macAddress,
     osName,
     release,
     arch,
@@ -134,12 +212,27 @@ async function localDeviceInfoMiddleware(req, res, next) {
   if (pathname !== '/api/system-device-info') return next()
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
-  if (isSameMachineAddress(req.socket?.remoteAddress)) {
-    res.end(JSON.stringify(getLocalWindowsDevicePayload()))
+  const remoteAddr = req.socket?.remoteAddress
+  if (isSameMachineAddress(remoteAddr)) {
+    res.end(JSON.stringify(getLocalWindowsDevicePayload(remoteAddr)))
     return
   }
-  const lanInfo = await resolveLanClientHostname(req.socket?.remoteAddress)
-  res.end(JSON.stringify(lanInfo || { available: false }))
+  const [lanHost, lanMac] = await Promise.all([
+    resolveLanClientHostname(remoteAddr),
+    resolveLanClientMac(remoteAddr),
+  ])
+  if (lanHost || lanMac) {
+    res.end(
+      JSON.stringify({
+        available: true,
+        ...(lanHost || {}),
+        ...(lanMac ? { macAddress: lanMac } : {}),
+        source: lanHost?.source || 'lan-arp',
+      })
+    )
+    return
+  }
+  res.end(JSON.stringify({ available: false }))
 }
 
 function localDeviceInfoPlugin() {

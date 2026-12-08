@@ -185,9 +185,16 @@ export function DeviceVerificationGate() {
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (UUID):</span>
-              <code className="text-[11px] font-mono text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/25">
-                {accurateInfo.deviceId.slice(0, 8)}...{accurateInfo.deviceId.slice(-4)}
+              <span className="text-slate-400 font-semibold shrink-0">
+                {accurateInfo?.macAddress ? 'รหัสอุปกรณ์ (MAC):' : 'รหัสอุปกรณ์ (UUID):'}
+              </span>
+              <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
+                <span>
+                  {accurateInfo?.macAddress
+                    ? accurateInfo.macAddress
+                    : `${accurateInfo.deviceId.slice(0, 8)}...${accurateInfo.deviceId.slice(-4)}`}
+                </span>
+                {accurateInfo?.macAddress && <Lock size={10} className="text-sky-400 shrink-0" />}
               </code>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -349,7 +356,12 @@ export function TrustedDevicesModal({ isOpen, onClose }) {
                         </div>
                       )}
                       <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                        UUID: <span className="font-mono">{dev.deviceId?.slice(0, 8)}</span> • ใช้งานล่าสุด: {formatDate(dev.lastLogin)}
+                        {dev.macAddress ? (
+                          <>MAC: <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">{dev.macAddress}</span> • </>
+                        ) : (
+                          <>UUID: <span className="font-mono">{dev.deviceId?.slice(0, 8)}</span> • </>
+                        )}
+                        ใช้งานล่าสุด: {dev.lastLoginThai || formatDate(dev.lastLogin)}
                       </div>
                     </div>
                   </div>

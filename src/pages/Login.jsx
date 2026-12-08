@@ -460,18 +460,32 @@ export default function Login() {
                             </div>
                         )}
 
-                        {autoLoginState.device?.deviceId && (
+                        {(autoLoginState.device?.macAddress || autoLoginState.device?.deviceId) && (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>รหัสอุปกรณ์ (UUID):</span>
+                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>
+                                    {autoLoginState.device?.macAddress ? 'รหัสอุปกรณ์ (MAC):' : 'รหัสอุปกรณ์ (UUID):'}
+                                </span>
                                 <code style={{
                                     color: '#7dd3fc',
                                     background: 'rgba(56,189,248,0.12)',
-                                    border: '1px solid rgba(56,189,248,0.3)',
+                                    border: '1px solid rgba(56,189,248,0.35)',
                                     padding: '2px 8px',
                                     borderRadius: '6px',
                                     fontSize: '0.74rem',
+                                    fontWeight: 800,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    letterSpacing: '0.02em',
                                 }}>
-                                    {autoLoginState.device.deviceId.slice(0, 8)}...{autoLoginState.device.deviceId.slice(-4)}
+                                    <span>
+                                        {autoLoginState.device?.macAddress
+                                            ? autoLoginState.device.macAddress
+                                            : `${autoLoginState.device.deviceId.slice(0, 8)}...${autoLoginState.device.deviceId.slice(-4)}`}
+                                    </span>
+                                    {autoLoginState.device?.macAddress && (
+                                        <Lock size={10} color="#38bdf8" style={{ flexShrink: 0 }} />
+                                    )}
                                 </code>
                             </div>
                         )}

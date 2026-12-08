@@ -19,7 +19,9 @@ import {
     detectAccurateDeviceInfo,
     getAccessTimestampInfo,
     isGenericDeviceLabel,
+    normalizeMacAddress,
     saveLockedComputerName,
+    saveLockedMacAddress,
 } from '../utils/deviceHelper';
 
 const AuthContext = createContext();
@@ -216,6 +218,7 @@ export function AuthProvider({ children }) {
                             accountEmail: currentUser.email || existing.accountEmail || '',
                             uid: currentUser.uid,
                             deviceId: deviceInfo.deviceId,
+                            macAddress: existing.macAddress || deviceInfo.macAddress || '',
                             computerName: existing.computerName || '',
                             deviceName: existing.deviceName || deviceInfo.friendlyName || '',
                             osName: existing.osName || deviceInfo.osName || '',
@@ -296,15 +299,26 @@ export function AuthProvider({ children }) {
             saveLockedComputerName(resolvedComputerName);
         }
 
+        const resolvedMacAddress =
+            normalizeMacAddress(accurateInfo.macAddress) ||
+            normalizeMacAddress(existingRecord?.macAddress) ||
+            '';
+        if (resolvedMacAddress) {
+            saveLockedMacAddress(resolvedMacAddress);
+        }
+
         const lockedDeviceName = accurateInfo.accurateDeviceName;
         setDeviceInfo({
             ...accurateInfo,
             computerName: resolvedComputerName,
+            macAddress: resolvedMacAddress,
         });
 
         const nextLoginCount = (Number(existingRecord?.loginCount) || 0) + 1;
         const recordPayload = {
             deviceId: accurateInfo.deviceId,
+            macAddress: resolvedMacAddress,
+            macAddressAuto: Boolean(accurateInfo.macAddressAuto),
             partnerId,
             partnerCompanyId: activePartner?.id || '',
             partnerName,
@@ -346,6 +360,7 @@ export function AuthProvider({ children }) {
                 accountEmail: activeUser.email || '',
                 uid: activeUser.uid,
                 deviceId: accurateInfo.deviceId,
+                macAddress: resolvedMacAddress,
                 computerName: resolvedComputerName,
                 deviceName: lockedDeviceName,
                 deviceBrand: recordPayload.deviceBrand,
@@ -367,6 +382,7 @@ export function AuthProvider({ children }) {
                 accountEmail: activeUser.email || '',
                 uid: activeUser.uid,
                 deviceId: accurateInfo.deviceId,
+                macAddress: resolvedMacAddress,
                 computerName: resolvedComputerName,
                 deviceName: lockedDeviceName,
                 osName: recordPayload.osName,

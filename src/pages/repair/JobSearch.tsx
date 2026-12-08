@@ -747,7 +747,8 @@ export default function JobSearch() {
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-[13.5px] font-bold text-amber-200/95 mt-0.5 sm:mt-1 mb-0 tracking-wide drop-shadow-xs leading-snug">
-                  ระบบสืบค้นและตรวจสอบงานซ่อมบริษัทคู่ค้า • โรงพยาบาลนครพิงค์
+                  ระบบสืบค้นและตรวจสอบงานซ่อมบริษัทคู่ค้า 
+                  • โรงพยาบาลนครพิงค์ •
                 </p>
               </div>
             </div>
