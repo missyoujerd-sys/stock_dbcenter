@@ -178,7 +178,7 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                 {liveToast.partnerName}
               </div>
               <div className="text-[11px] font-bold text-emerald-300 truncate">
-                {liveToast.computerName ? `${liveToast.computerName} • ` : ''}{liveToast.deviceName}
+                {liveToast.userName ? `ผู้ใช้งาน: ${liveToast.userName} • ` : ''}{liveToast.deviceName}{liveToast.osName ? ` (${liveToast.osName})` : ''}
               </div>
               <div className="text-[10px] text-slate-300">
                 บันทึกเข้าฐานข้อมูล ร.พ. แล้ว • {formatThaiDateTime(liveToast.createdAt)}
@@ -324,7 +324,12 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                               </span>
                             )}
                           </div>
-                          {n.computerName && (
+                          {n.userName && (
+                            <div className="text-xs font-black text-amber-700 dark:text-amber-300 break-words">
+                              ผู้ใช้งาน: {n.userName}{n.computerName ? ` (${n.computerName})` : ''}
+                            </div>
+                          )}
+                          {!n.userName && n.computerName && (
                             <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 break-all">
                               ชื่อเครื่อง: {n.computerName}
                             </div>
@@ -381,7 +386,13 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                               </span>
                             )}
                           </div>
-                          {dev.computerName && (
+                          {dev.userName && (
+                            <div className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-center gap-1 flex-wrap break-words">
+                              <Lock size={11} className="shrink-0" />
+                              <span>ผู้ใช้งาน: {dev.userName}{dev.computerName ? ` (${dev.computerName})` : ''}</span>
+                            </div>
+                          )}
+                          {!dev.userName && dev.computerName && (
                             <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 flex items-center gap-1 flex-wrap break-all">
                               <Lock size={11} className="shrink-0" />
                               <span>ชื่อเครื่อง: {dev.computerName}</span>
@@ -458,7 +469,12 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                             {isConfirm ? 'ยืนยันอุปกรณ์' : 'Auto-Login'}
                           </span>
                         </div>
-                        {log.computerName && (
+                        {log.userName && (
+                          <div className="text-xs font-black text-amber-700 dark:text-amber-300 break-words">
+                            ผู้ใช้งาน: {log.userName}{log.computerName ? ` (${log.computerName})` : ''}
+                          </div>
+                        )}
+                        {!log.userName && log.computerName && (
                           <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 break-all">
                             ชื่อเครื่อง: {log.computerName}
                           </div>
