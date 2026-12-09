@@ -394,8 +394,15 @@ export default function JobSearch() {
       );
     };
 
+    const verifiedFullName = (deviceInfo?.userName || '').trim();
     const existingTech = (job.partnerActivity?.acceptedBy || job.assignedTech || '').trim();
-    setOperatorInput(isCompanyPlaceholder(existingTech) ? '' : existingTech);
+    setOperatorInput(
+      !isCompanyPlaceholder(existingTech)
+        ? existingTech
+        : !lockedCompleted && verifiedFullName
+        ? verifiedFullName
+        : ''
+    );
 
     const existingReturner = (job.partnerActivity?.completedBy || job.returnerName || '').trim();
     setReturnerInput(
@@ -418,7 +425,14 @@ export default function JobSearch() {
         }, 60);
       }
     }
-  }, [partnerCompany, currentUser, isJobCompletedLocked]);
+  }, [partnerCompany, currentUser, deviceInfo?.userName, isJobCompletedLocked]);
+
+  // Immediately populate Mark 2 (ชื่อผู้รับเคส / ช่างผู้ดำเนินการ) if deviceInfo.userName finishes syncing while modal is open
+  useEffect(() => {
+    const verifiedFullName = (deviceInfo?.userName || '').trim();
+    if (!selectedJob || isJobCompletedLocked(selectedJob) || !verifiedFullName) return;
+    setOperatorInput((prev) => (prev.trim() ? prev : verifiedFullName));
+  }, [selectedJob, deviceInfo?.userName, isJobCompletedLocked]);
 
   useEffect(() => {
     if (partnerCompany && !isAdmin_2) {

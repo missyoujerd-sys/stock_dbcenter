@@ -293,6 +293,58 @@ export function validateThaiOperatorName(rawName = '') {
   return { valid: true, cleanName: normalized, isGibberish: false };
 }
 
+/**
+ * Validates split Thai first name and last name fields separately, returning combined "ชื่อ นามสกุล".
+ */
+export function validateThaiFullNameParts(rawFirstName = '', rawLastName = '') {
+  const firstRaw = String(rawFirstName || '').trim();
+  const lastRaw = String(rawLastName || '').trim();
+
+  if (!firstRaw) {
+    return {
+      valid: false,
+      field: 'first',
+      reason: 'กรุณากรอก "ชื่อ" ภาษาไทย *',
+      isGibberish: false,
+    };
+  }
+  const firstCheck = validateThaiOperatorName(firstRaw);
+  if (!firstCheck.valid) {
+    return {
+      valid: false,
+      field: 'first',
+      reason: `ช่องชื่อ: ${firstCheck.reason}`,
+      isGibberish: firstCheck.isGibberish,
+    };
+  }
+
+  if (!lastRaw) {
+    return {
+      valid: false,
+      field: 'last',
+      reason: 'กรุณากรอก "นามสกุล" ภาษาไทย *',
+      isGibberish: false,
+    };
+  }
+  const lastCheck = validateThaiOperatorName(lastRaw);
+  if (!lastCheck.valid) {
+    return {
+      valid: false,
+      field: 'last',
+      reason: `ช่องนามสกุล: ${lastCheck.reason}`,
+      isGibberish: lastCheck.isGibberish,
+    };
+  }
+
+  return {
+    valid: true,
+    firstName: firstCheck.cleanName,
+    lastName: lastCheck.cleanName,
+    cleanName: `${firstCheck.cleanName} ${lastCheck.cleanName}`,
+    isGibberish: false,
+  };
+}
+
 export function getOperatorBlockState() {
   try {
     const until = Number(localStorage.getItem(OPERATOR_BLOCK_UNTIL_KEY) || '0');
@@ -732,30 +784,35 @@ async function fetchLocalSystemDeviceInfo() {
   }
 
   // 3. Local Windows Hospital Device Agent on loopback (works even from public HTTPS like Vercel!)
-  const agentController = new AbortController();
-  const agentTimer = setTimeout(() => agentController.abort(), 750);
-  try {
-    const res = await fetch('http://127.0.0.1:47891/api/system-device-info', {
-      cache: 'no-store',
-      signal: agentController.signal,
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const resolvedName = (json?.hostname || json?.computerName || '').trim();
-      const resolvedMac = normalizeMacAddress(json?.macAddress || '');
-      if (json?.available && (resolvedName || resolvedMac)) {
-        return {
-          ...json,
-          computerName: resolvedName,
-          macAddress: resolvedMac,
-          source: json.source || 'local-agent',
-        };
+  for (const agentUrl of [
+    'http://127.0.0.1:47891/api/system-device-info',
+    'http://localhost:47891/api/system-device-info',
+  ]) {
+    const agentController = new AbortController();
+    const agentTimer = setTimeout(() => agentController.abort(), 950);
+    try {
+      const res = await fetch(agentUrl, {
+        cache: 'no-store',
+        signal: agentController.signal,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const resolvedName = (json?.hostname || json?.computerName || '').trim();
+        const resolvedMac = normalizeMacAddress(json?.macAddress || '');
+        if (json?.available && (resolvedName || resolvedMac)) {
+          return {
+            ...json,
+            computerName: resolvedName,
+            macAddress: resolvedMac,
+            source: json.source || 'local-agent',
+          };
+        }
       }
+    } catch {
+      // Local agent not installed/running on this PC
+    } finally {
+      clearTimeout(agentTimer);
     }
-  } catch {
-    // Local agent not installed/running on this PC
-  } finally {
-    clearTimeout(agentTimer);
   }
 
   return null;

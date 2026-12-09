@@ -6,7 +6,6 @@ import {
   Laptop,
   Loader2,
   Lock,
-  Pencil,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -19,13 +18,13 @@ import {
   clearOperatorBlock,
   detectAccurateDeviceInfo,
   formatCountdownMs,
-  formatMacInput,
   getAccessTimestampInfo,
   getFriendlyDeviceLabel,
   getOperatorBlockState,
   MOBILE_PHONE_BRANDS,
   normalizeMacAddress,
   recordInvalidOperatorAttempt,
+  validateThaiFullNameParts,
   validateThaiOperatorName,
 } from '../utils/deviceHelper';
 
@@ -35,18 +34,24 @@ import {
 export function DeviceVerificationGate() {
   const { currentUser, isAdmin_2, partnerCompany, deviceInfo, trustCurrentDevice, deviceError } = useAuth();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
-  const [userNameInput, setUserNameInput] = useState(deviceInfo?.userName || '');
+  const initialSplit =
+    deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
+      ? deviceInfo.userName.trim().split(/\s+/)
+      : [];
+  const [firstNameInput, setFirstNameInput] = useState(initialSplit[0] || '');
+  const [lastNameInput, setLastNameInput] = useState(initialSplit.slice(1).join(' ') || '');
+  const [computerNameInput, setComputerNameInput] = useState(deviceInfo?.computerName || '');
   const [mobileBrandInput, setMobileBrandInput] = useState(
     deviceInfo?.deviceType !== 'desktop' ? (deviceInfo?.deviceBrand || '') : ''
   );
   const [macAddressInput, setMacAddressInput] = useState(deviceInfo?.macAddress || '');
-  const [editingMacAddress, setEditingMacAddress] = useState(false);
   const [detecting, setDetecting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const [operatorBlock, setOperatorBlock] = useState(() => getOperatorBlockState());
   const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
-  const userNameInputRef = useRef(null);
+  const firstNameInputRef = useRef(null);
+  const lastNameInputRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -62,7 +67,13 @@ export function DeviceVerificationGate() {
       .then((info) => {
         if (active && info) {
           setAccurateInfo(info);
-          setUserNameInput(info.userName || '');
+          const validSplit =
+            info.userName && validateThaiOperatorName(info.userName).valid
+              ? info.userName.trim().split(/\s+/)
+              : [];
+          setFirstNameInput(validSplit[0] || '');
+          setLastNameInput(validSplit.slice(1).join(' ') || '');
+          setComputerNameInput(info.computerName || '');
           setMobileBrandInput(info.deviceType !== 'desktop' ? (info.deviceBrand || '') : '');
           setMacAddressInput(info.macAddress || '');
         }
@@ -92,9 +103,6 @@ export function DeviceVerificationGate() {
   const lockedDeviceName = isMobileOrTablet
     ? (mobileBrandInput || accurateInfo?.deviceBrand || accurateInfo?.osName || 'โทรศัพท์มือถือ')
     : (accurateInfo?.accurateDeviceName || deviceInfo.friendlyName);
-  const resolvedDisplayMac = normalizeMacAddress(macAddressInput || accurateInfo?.macAddress || '');
-  const isMacAutoLocked = Boolean(accurateInfo?.macAddressAuto);
-  const showMacBadge = Boolean(isMacAutoLocked || (!editingMacAddress && resolvedDisplayMac));
 
   const handleTrustDevice = async (e) => {
     e.preventDefault();
@@ -114,7 +122,7 @@ export function DeviceVerificationGate() {
       return;
     }
 
-    const nameCheck = validateThaiOperatorName(userNameInput);
+    const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
     if (!nameCheck.valid) {
       const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
       setOperatorBlock(strikeResult);
@@ -129,15 +137,21 @@ export function DeviceVerificationGate() {
             : '';
         setLocalError(`${nameCheck.reason}${remainInfo}`);
       }
-      userNameInputRef.current?.focus();
+      if (nameCheck.field === 'last') {
+        lastNameInputRef.current?.focus();
+      } else {
+        firstNameInputRef.current?.focus();
+      }
+      return;
+    }
+
+    const cleanComputerName = isDesktop ? (computerNameInput || accurateInfo?.computerName || '').trim() : '';
+    if (isDesktop && !accurateInfo?.computerNameAuto && !cleanComputerName) {
+      setLocalError('กรุณาระบุชื่อเครื่อง (Computer Name) เช่น comp_AcerN4640G');
       return;
     }
 
     const cleanMac = normalizeMacAddress(macAddressInput || accurateInfo?.macAddress || '');
-    if (isDesktop && !isMacAutoLocked && !cleanMac) {
-      setLocalError('กรุณาระบุ MAC เครื่องให้ครบ 12 หลัก เช่น 60-45-CB-9D-20-2C');
-      return;
-    }
     clearOperatorBlock();
     setOperatorBlock({ blocked: false, until: 0, remainingMs: 0, strikes: 0 });
     setLocalError('');
@@ -145,7 +159,7 @@ export function DeviceVerificationGate() {
     try {
       await trustCurrentDevice(partnerCompany, {
         userName: nameCheck.cleanName,
-        computerName: accurateInfo?.computerName || '',
+        computerName: cleanComputerName,
         macAddress: cleanMac,
         deviceBrand: cleanBrand,
       });
@@ -163,9 +177,9 @@ export function DeviceVerificationGate() {
           onSubmit={handleTrustDevice}
           className="rounded-[24px] overflow-hidden bg-gradient-to-b from-[#0f172a] via-[#142038] to-[#0b1322] text-white p-5 sm:p-6 space-y-4 relative text-center"
         >
-          {/* Prominent Nakornping Hospital Logo Seal + Status Header */}
+          {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop) */}
           <div className="flex flex-col items-center">
-            <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[radial-gradient(circle,#ffffff_68%,#fef9c3_100%)] p-2 border-[3px] border-amber-400 shadow-[0_0_38px_rgba(251,191,36,0.48),0_16px_36px_rgba(0,0,0,0.58)] flex items-center justify-center mb-3.5">
+            <div className="relative w-36 h-36 sm:w-40 sm:h-40 rounded-[28px] bg-gradient-to-br from-white via-sky-50 to-emerald-50 p-2.5 sm:p-3 border-[2.5px] border-amber-400 shadow-[0_0_36px_rgba(56,189,248,0.28),0_18px_36px_rgba(0,0,0,0.55)] flex items-center justify-center mb-3.5">
               <img
                 src="/โลโก้ ร.พ.png"
                 alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
@@ -195,8 +209,36 @@ export function DeviceVerificationGate() {
                 ? `${partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}${partnerCompany.name}`
                 : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
             </div>
-            {/* Mark 1: Brand / Model (15 exact mobile brands for phones, OS model for PC) */}
-            {isMobileOrTablet && !accurateInfo?.deviceBrandAuto ? (
+            {/* Mark 1: Computer Name (for Desktop PC) or Brand/Model (for Mobile) */}
+            {isDesktop ? (
+              accurateInfo?.computerNameAuto || accurateInfo?.computerName ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
+                  <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
+                    <span>{detecting ? '...' : computerNameInput || accurateInfo.computerName}</span>
+                    <Lock size={10} className="text-amber-300 shrink-0" />
+                  </code>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="nkp-gate-computer-name" className="text-amber-200 font-bold shrink-0 m-0">
+                    ชื่อเครื่อง <span className="text-rose-400">*</span>:
+                  </label>
+                  <input
+                    id="nkp-gate-computer-name"
+                    type="text"
+                    value={computerNameInput}
+                    onChange={(e) => {
+                      setComputerNameInput(e.target.value);
+                      if (localError) setLocalError('');
+                    }}
+                    placeholder="เช่น comp_AcerN4640G"
+                    autoComplete="off"
+                    className="max-w-[190px] w-full px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-300/55 text-amber-200 font-mono text-xs font-extrabold text-right placeholder:text-slate-500 outline-none focus:border-amber-300"
+                  />
+                </div>
+              )
+            ) : !accurateInfo?.deviceBrandAuto ? (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="nkp-gate-mobile-brand" className="text-slate-400 font-semibold shrink-0 m-0">
                   ยี่ห้อ / รุ่นเครื่อง <span className="text-rose-400 font-black">*</span>:
@@ -233,7 +275,7 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Mark 3: Mandatory Thai Operator Name (Mobile-Clean Layout) */}
+            {/* Mark 1: Mandatory Split Thai First Name | Last Name */}
             <div className={`space-y-2 p-2.5 rounded-xl border ${
               operatorBlock.blocked
                 ? 'bg-rose-500/10 border-rose-400/45'
@@ -241,38 +283,56 @@ export function DeviceVerificationGate() {
             }`}>
               <div className="flex items-center justify-between gap-2 flex-nowrap">
                 <label
-                  htmlFor="nkp-gate-operator-name"
+                  htmlFor="nkp-gate-first-name"
                   className="text-amber-200 font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
                 >
                   <User size={13} className="text-amber-300 shrink-0" />
-                  <span>ชื่อผู้ใช้งาน</span>
+                  <span>ชื่อ-สกุล ผู้ใช้งาน</span>
                   <span className="text-rose-400 font-black text-sm leading-none">*</span>
                 </label>
                 <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
                   * ภาษาไทยเท่านั้น
                 </span>
               </div>
-              <input
-                ref={userNameInputRef}
-                id="nkp-gate-operator-name"
-                type="text"
-                required
-                disabled={operatorBlock.blocked || submitting}
-                value={userNameInput}
-                onChange={(e) => {
-                  setUserNameInput(e.target.value);
-                  if (localError) setLocalError('');
-                }}
-                placeholder="ระบุชื่อ-นามสกุล ภาษาไทย *"
-                autoComplete="name"
-                className={`w-full px-3 py-2.5 rounded-xl border text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none ${
-                  operatorBlock.blocked
-                    ? 'bg-rose-950/40 border-rose-400 opacity-70 cursor-not-allowed'
-                    : localError && !validateThaiOperatorName(userNameInput).valid
-                    ? 'bg-slate-900/90 border-rose-400 focus:border-rose-400'
-                    : 'bg-slate-900/90 border-amber-300/60 focus:border-amber-300'
-                }`}
-              />
+              <div className={`flex items-stretch rounded-xl border overflow-hidden ${
+                operatorBlock.blocked
+                  ? 'bg-rose-950/40 border-rose-400 opacity-70'
+                  : localError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid
+                  ? 'bg-slate-900/90 border-rose-400'
+                  : 'bg-slate-900/90 border-amber-300/60 focus-within:border-amber-300'
+              }`}>
+                <input
+                  ref={firstNameInputRef}
+                  id="nkp-gate-first-name"
+                  type="text"
+                  required
+                  disabled={operatorBlock.blocked || submitting}
+                  value={firstNameInput}
+                  onChange={(e) => {
+                    setFirstNameInput(e.target.value);
+                    if (localError) setLocalError('');
+                  }}
+                  placeholder="ชื่อ (ภาษาไทย) *"
+                  autoComplete="given-name"
+                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none disabled:cursor-not-allowed"
+                />
+                <div aria-hidden="true" className="w-[1.5px] bg-amber-300/45 my-1.5 shrink-0" />
+                <input
+                  ref={lastNameInputRef}
+                  id="nkp-gate-last-name"
+                  type="text"
+                  required
+                  disabled={operatorBlock.blocked || submitting}
+                  value={lastNameInput}
+                  onChange={(e) => {
+                    setLastNameInput(e.target.value);
+                    if (localError) setLocalError('');
+                  }}
+                  placeholder="นามสกุล (ภาษาไทย) *"
+                  autoComplete="family-name"
+                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none disabled:cursor-not-allowed"
+                />
+              </div>
               {operatorBlock.blocked && (
                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold">
                   <span className="inline-flex items-center gap-1">
@@ -286,67 +346,6 @@ export function DeviceVerificationGate() {
               )}
             </div>
 
-            {/* Physical MAC Address (Desktop PC only; hidden on mobile phones) */}
-            {isDesktop && (
-              showMacBadge ? (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400 font-semibold shrink-0">รหัสอุปกรณ์ (MAC):</span>
-                  <div className="inline-flex items-center gap-1.5 min-w-0 justify-end">
-                    <code className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-400/35 tracking-wide">
-                      <span>{detecting ? '...' : resolvedDisplayMac}</span>
-                      <Lock size={10} className="text-sky-400 shrink-0" />
-                    </code>
-                    {!isMacAutoLocked && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingMacAddress(true);
-                          setLocalError('');
-                        }}
-                        title="แก้ไข MAC เครื่อง"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-[10.5px] font-bold cursor-pointer shrink-0"
-                      >
-                        <Pencil size={10} />
-                        <span>แก้ไข</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-1.5 pt-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="nkp-gate-mac-address" className="text-sky-300 font-bold text-[11.5px] m-0">
-                      รหัสอุปกรณ์ (MAC):
-                    </label>
-                    {editingMacAddress && normalizeMacAddress(macAddressInput) ? (
-                      <button
-                        type="button"
-                        onClick={() => setEditingMacAddress(false)}
-                        className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold cursor-pointer"
-                      >
-                        ตกลง
-                      </button>
-                    ) : (
-                      <span className="text-[10px] text-slate-400 font-semibold">Physical address</span>
-                    )}
-                  </div>
-                  <input
-                    id="nkp-gate-mac-address"
-                    type="text"
-                    autoFocus={editingMacAddress}
-                    value={macAddressInput}
-                    onChange={(e) => {
-                      setMacAddressInput(formatMacInput(e.target.value));
-                      if (localError) setLocalError('');
-                    }}
-                    placeholder="เช่น 60-45-CB-9D-20-2C"
-                    maxLength={17}
-                    autoComplete="off"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-sky-400/55 text-sky-300 font-mono text-xs font-bold tracking-wider placeholder:text-slate-500 outline-none focus:border-sky-300"
-                  />
-                </div>
-              )
-            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
                 <Clock size={12} className="text-sky-400" />
