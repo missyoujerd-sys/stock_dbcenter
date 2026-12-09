@@ -95,6 +95,36 @@ function getLocalPhysicalMacAddress(remoteAddress = '') {
   return fallbackMac
 }
 
+function getLocalPhysicalIpAddress(remoteAddress = '') {
+  const targetIp = normalizeIp(remoteAddress)
+  if (targetIp && targetIp !== '127.0.0.1' && targetIp !== '::1') {
+    return targetIp
+  }
+
+  const interfaces = os.networkInterfaces()
+  const virtualPattern = /virtual|vmware|vbox|hyper-v|vethernet|tailscale|wireguard|docker|wsl|loopback|bluetooth|zerotier|hamachi/i
+
+  let fallbackIp = ''
+  for (const [name, list] of Object.entries(interfaces)) {
+    const isVirtual = virtualPattern.test(name)
+    for (const iface of list || []) {
+      if (iface.internal) continue
+      const isIpv4 = iface.family === 'IPv4' || iface.family === 4
+      if (!isIpv4) continue
+      const ip = normalizeIp(iface.address)
+      if (!ip || ip.startsWith('169.254.')) continue
+      if (!isVirtual) {
+        return ip
+      }
+      if (!fallbackIp) {
+        fallbackIp = ip
+      }
+    }
+  }
+
+  return fallbackIp
+}
+
 function resolveLanClientMac(remoteAddress = '') {
   const cleanIp = normalizeIp(remoteAddress)
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(cleanIp)) return Promise.resolve('')
@@ -121,6 +151,7 @@ function getLocalWindowsDevicePayload(remoteAddress = '') {
     ? `${hostname}.${dnsDomain}`
     : hostname
   const macAddress = getLocalPhysicalMacAddress(remoteAddress)
+  const ipAddress = getLocalPhysicalIpAddress(remoteAddress)
   const release = os.release()
   const arch = os.arch() === 'x64' ? 'x64' : os.arch() === 'arm64' ? 'ARM64' : os.arch()
   let osName = os.type()
@@ -149,6 +180,7 @@ function getLocalWindowsDevicePayload(remoteAddress = '') {
     computerName: hostname,
     fullComputerName,
     macAddress,
+    ipAddress,
     osName,
     release,
     arch,
@@ -296,17 +328,19 @@ async function localDeviceInfoMiddleware(req, res, next) {
     res.end(JSON.stringify(getLocalWindowsDevicePayload(remoteAddr)))
     return
   }
+  const lanIp = normalizeIp(remoteAddr)
   const [lanHost, lanMac] = await Promise.all([
     resolveLanClientHostname(remoteAddr),
     resolveLanClientMac(remoteAddr),
   ])
-  if (lanHost || lanMac) {
+  if (lanHost || lanMac || (lanIp && lanIp !== '127.0.0.1' && lanIp !== '::1')) {
     res.end(
       JSON.stringify({
         available: true,
         ...(lanHost || {}),
         ...(lanMac ? { macAddress: lanMac } : {}),
-        source: lanHost?.source || 'lan-arp',
+        ...(lanIp && lanIp !== '127.0.0.1' && lanIp !== '::1' ? { ipAddress: lanIp } : {}),
+        source: lanHost?.source || (lanMac ? 'lan-arp' : 'lan-ip'),
       })
     )
     return

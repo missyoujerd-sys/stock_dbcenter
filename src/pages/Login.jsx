@@ -423,6 +423,7 @@ export default function Login() {
                 userName: nameCheck.cleanName,
                 computerName: cleanComputerName,
                 macAddress: cleanMac,
+                ipAddress: dev?.ipAddress || '',
                 deviceBrand: cleanBrand,
             });
             navigate(autoLoginState.dest || '/job-search', { replace: true });
@@ -604,7 +605,7 @@ export default function Login() {
                                     wordBreak: 'break-all',
                                     textAlign: 'right',
                                 }}>
-                                    <span>{computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
+                                    <span>{autoLoginState.device?.ipAddress || computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
                                     <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
                                 </code>
                             </div>
