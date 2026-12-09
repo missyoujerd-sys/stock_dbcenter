@@ -238,6 +238,43 @@ async function resolveLanClientHostname(remoteAddress = '') {
     // Unavailable
   }
 
+  // 3. Windows NetBIOS fallback (nbtstat -A <ip>) - resolves Computer Name, Workgroup/Domain, and MAC
+  if (process.platform === 'win32' && /^\d{1,3}(\.\d{1,3}){3}$/.test(cleanIp)) {
+    const nbtResult = await new Promise((resolve) => {
+      execFile('nbtstat', ['-A', cleanIp], { timeout: 1400, windowsHide: true }, (err, stdout = '') => {
+        if (err || !stdout) {
+          resolve(null)
+          return
+        }
+        const text = String(stdout)
+        const nameMatch = text.match(/^\s*([^\s<]+)\s+<00>\s+UNIQUE\b/m)
+        const groupMatch = text.match(/^\s*([^\s<]+)\s+<00>\s+GROUP\b/m)
+        const macMatch = text.match(/MAC Address\s*=\s*([0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5})/i)
+        const shortName = extractShortDeviceName(nameMatch?.[1] || '')
+        const domain = groupMatch?.[1] ? String(groupMatch[1]).trim().toLowerCase() : ''
+        const macAddress = macMatch?.[1] ? formatMacAddress(macMatch[1]) : ''
+        if (!shortName && !macAddress) {
+          resolve(null)
+          return
+        }
+        resolve({
+          available: true,
+          ...(shortName
+            ? {
+                computerName: shortName,
+                hostname: shortName,
+                fullComputerName: domain ? `${shortName}.${domain}` : shortName,
+                domain,
+              }
+            : {}),
+          ...(macAddress ? { macAddress } : {}),
+          source: 'lan-nbtstat',
+        })
+      })
+    })
+    if (nbtResult) return nbtResult
+  }
+
   return null
 }
 

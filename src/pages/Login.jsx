@@ -600,28 +600,52 @@ export default function Login() {
                                 : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
                         </div>
 
-                        {/* Mark 1: Automatic Computer Name (Desktop PC) or Brand/Model (Mobile) */}
+                        {/* Mark 1: Automatic Computer Name & IP Address (Desktop PC) or Brand/Model (Mobile) */}
                         {autoLoginState.device?.deviceType === 'desktop' ? (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ชื่อเครื่อง:</span>
-                                <code style={{
-                                    color: '#fef08a',
-                                    background: 'rgba(251,191,36,0.14)',
-                                    border: '1px solid rgba(251,191,36,0.45)',
-                                    padding: '2px 9px',
-                                    borderRadius: '7px',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 800,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '5px',
-                                    wordBreak: 'break-all',
-                                    textAlign: 'right',
-                                }}>
-                                    <span>{autoLoginState.device?.ipAddress || computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
-                                    <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
-                                </code>
-                            </div>
+                            <>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                    <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ชื่อเครื่อง:</span>
+                                    <code style={{
+                                        color: '#fef08a',
+                                        background: 'rgba(251,191,36,0.14)',
+                                        border: '1px solid rgba(251,191,36,0.45)',
+                                        padding: '2px 9px',
+                                        borderRadius: '7px',
+                                        fontSize: '0.78rem',
+                                        fontWeight: 800,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        wordBreak: 'break-all',
+                                        textAlign: 'right',
+                                    }}>
+                                        <span>{computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
+                                        <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                    </code>
+                                </div>
+                                {autoLoginState.device?.ipAddress && (
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                        <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>IP Address:</span>
+                                        <code style={{
+                                            color: '#6ee7b7',
+                                            background: 'rgba(16,185,129,0.14)',
+                                            border: '1px solid rgba(52,211,153,0.45)',
+                                            padding: '2px 9px',
+                                            borderRadius: '7px',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 800,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '5px',
+                                            wordBreak: 'break-all',
+                                            textAlign: 'right',
+                                        }}>
+                                            <span>{autoLoginState.device.ipAddress}</span>
+                                            <Lock size={10} color="#34d399" style={{ flexShrink: 0 }} />
+                                        </code>
+                                    </div>
+                                )}
+                            </>
                         ) : !autoLoginState.device?.deviceBrandAuto ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                 <label htmlFor="nkp-login-mobile-brand" style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0, margin: 0 }}>

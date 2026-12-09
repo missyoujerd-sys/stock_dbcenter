@@ -214,7 +214,15 @@ export function AuthProvider({ children }) {
                             prevIp ||
                             existingIp ||
                             '';
-                        const nextComputer = existing.computerName || prev.computerName || '';
+                        const existingComputer = String(existing.computerName || '').trim();
+                        const prevComputer = String(prev.computerName || '').trim();
+                        const nextComputer =
+                            (prev.computerNameAuto && prevComputer ? prevComputer : '') ||
+                            (existingComputer && !/^NKP-PC-/i.test(existingComputer) ? existingComputer : '') ||
+                            (prevComputer && !/^NKP-PC-/i.test(prevComputer) ? prevComputer : '') ||
+                            existingComputer ||
+                            prevComputer ||
+                            '';
                         if (
                             nextUserName === prev.userName &&
                             nextMac === prev.macAddress &&

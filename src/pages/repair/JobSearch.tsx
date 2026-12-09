@@ -808,8 +808,19 @@ export default function JobSearch() {
                           {deviceInfo?.userName || currentUser?.displayName || partnerCompany.name}
                         </span>
                       </div>
-                      {(deviceInfo?.ipAddress || deviceInfo?.macAddress || deviceInfo?.deviceId) && (
+                      {(deviceInfo?.computerName || deviceInfo?.ipAddress || deviceInfo?.macAddress || deviceInfo?.deviceId) && (
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          {deviceInfo?.computerName && (
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9.5px] font-bold uppercase tracking-wider text-amber-300/95 leading-none">
+                                ชื่อเครื่อง
+                              </span>
+                              <code className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/45 text-amber-100 font-mono text-[11px] font-extrabold tracking-wider leading-tight w-fit max-w-full truncate">
+                                <Lock size={10} className="text-amber-300 shrink-0" />
+                                <span className="truncate">{deviceInfo.computerName}</span>
+                              </code>
+                            </div>
+                          )}
                           {deviceInfo?.ipAddress && (
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-300/95 leading-none">
@@ -821,7 +832,7 @@ export default function JobSearch() {
                               </code>
                             </div>
                           )}
-                          {(deviceInfo?.macAddress || (!deviceInfo?.ipAddress && deviceInfo?.deviceId)) && (
+                          {(deviceInfo?.macAddress || (!deviceInfo?.ipAddress && !deviceInfo?.computerName && deviceInfo?.deviceId)) && (
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <span className="text-[9.5px] font-bold uppercase tracking-wider text-sky-300/90 leading-none">
                                 {deviceInfo?.macAddress ? 'MAC Address' : 'Device UUID'}
