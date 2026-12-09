@@ -13,7 +13,9 @@ import {
     detectAccurateDeviceInfo,
     formatCountdownMs,
     getAccessTimestampInfo,
+    getAutoFallbackComputerName,
     getOperatorBlockState,
+    isGenericDeviceLabel,
     MOBILE_PHONE_BRANDS,
     normalizeMacAddress,
     recordInvalidOperatorAttempt,
@@ -236,13 +238,29 @@ export default function Login() {
             const detectedDevice = await detectAccurateDeviceInfo();
             const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
 
+            let resolvedComputerName = detectedDevice?.computerName || '';
+            if (detectedDevice?.deviceType === 'desktop' && !detectedDevice?.computerNameAuto && detectedDevice?.deviceId) {
+                try {
+                    const savedDevSnap = await get(ref(db, `hospital_trusted_devices/${detectedDevice.deviceId}`));
+                    const fbComputer = String(savedDevSnap.val()?.computerName || '').trim();
+                    if (fbComputer && !isGenericDeviceLabel(fbComputer)) {
+                        resolvedComputerName = fbComputer;
+                    }
+                } catch {
+                    // Ignore RTDB lookup fallback
+                }
+            }
+            if (detectedDevice?.deviceType === 'desktop' && !resolvedComputerName) {
+                resolvedComputerName = getAutoFallbackComputerName(detectedDevice.deviceId);
+            }
+
             const existingValid =
                 detectedDevice?.userName && validateThaiOperatorName(detectedDevice.userName).valid
                     ? detectedDevice.userName.trim().split(/\s+/)
                     : [];
             setFirstNameInput(existingValid[0] || '');
             setLastNameInput(existingValid.slice(1).join(' ') || '');
-            setComputerNameInput(detectedDevice?.computerName || '');
+            setComputerNameInput(resolvedComputerName);
             setMobileBrandInput(
                 detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : ''
             );
@@ -390,11 +408,9 @@ export default function Login() {
             return;
         }
 
-        const cleanComputerName = isDesktop ? (computerNameInput || dev?.computerName || '').trim() : '';
-        if (isDesktop && !dev?.computerNameAuto && !cleanComputerName) {
-            setConfirmError('กรุณาระบุชื่อเครื่อง (Computer Name) เช่น comp_AcerN4640G');
-            return;
-        }
+        const cleanComputerName = isDesktop
+            ? (computerNameInput || dev?.computerName || getAutoFallbackComputerName(dev?.deviceId)).trim()
+            : '';
 
         const cleanMac = normalizeMacAddress(macAddressInput || dev?.macAddress || '');
 
@@ -570,61 +586,28 @@ export default function Login() {
                                 : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
                         </div>
 
-                        {/* Mark 1: Computer Name (for Desktop PC) or Brand/Model (for Mobile) */}
+                        {/* Mark 1: Automatic Computer Name (Desktop PC) or Brand/Model (Mobile) */}
                         {autoLoginState.device?.deviceType === 'desktop' ? (
-                            autoLoginState.device?.computerNameAuto || autoLoginState.device?.computerName ? (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ชื่อเครื่อง:</span>
-                                    <code style={{
-                                        color: '#fef08a',
-                                        background: 'rgba(251,191,36,0.14)',
-                                        border: '1px solid rgba(251,191,36,0.45)',
-                                        padding: '2px 9px',
-                                        borderRadius: '7px',
-                                        fontSize: '0.78rem',
-                                        fontWeight: 800,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '5px',
-                                        wordBreak: 'break-all',
-                                        textAlign: 'right',
-                                    }}>
-                                        <span>{computerNameInput || autoLoginState.device.computerName}</span>
-                                        <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
-                                    </code>
-                                </div>
-                            ) : (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                    <label htmlFor="nkp-login-computer-name" style={{ color: '#fde68a', fontWeight: 700, flexShrink: 0, margin: 0 }}>
-                                        ชื่อเครื่อง <span style={{ color: '#fb7185' }}>*</span>:
-                                    </label>
-                                    <input
-                                        id="nkp-login-computer-name"
-                                        type="text"
-                                        value={computerNameInput}
-                                        onChange={(e) => {
-                                            setComputerNameInput(e.target.value);
-                                            if (confirmError) setConfirmError('');
-                                        }}
-                                        placeholder="เช่น comp_AcerN4640G"
-                                        autoComplete="off"
-                                        style={{
-                                            maxWidth: '195px',
-                                            width: '100%',
-                                            padding: '4px 9px',
-                                            borderRadius: '8px',
-                                            background: 'rgba(15,23,42,0.9)',
-                                            border: '1px solid rgba(251,191,36,0.55)',
-                                            color: '#fef08a',
-                                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                                            fontSize: '0.76rem',
-                                            fontWeight: 800,
-                                            textAlign: 'right',
-                                            outline: 'none',
-                                        }}
-                                    />
-                                </div>
-                            )
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ชื่อเครื่อง:</span>
+                                <code style={{
+                                    color: '#fef08a',
+                                    background: 'rgba(251,191,36,0.14)',
+                                    border: '1px solid rgba(251,191,36,0.45)',
+                                    padding: '2px 9px',
+                                    borderRadius: '7px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 800,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    wordBreak: 'break-all',
+                                    textAlign: 'right',
+                                }}>
+                                    <span>{computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
+                                    <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                </code>
+                            </div>
                         ) : !autoLoginState.device?.deviceBrandAuto ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                 <label htmlFor="nkp-login-mobile-brand" style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0, margin: 0 }}>

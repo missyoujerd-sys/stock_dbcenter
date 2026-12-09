@@ -442,6 +442,14 @@ export function isGenericDeviceLabel(value = '') {
   return /^(windows(\s+[\d./]+)?\s*pc(\s*\([^)]+\))?|mac(\s*\([^)]+\))?|linux\s*pc(\s*\([^)]+\))?|chromeos|unknown(\s+os|\s+device)?|android\s+device)$/i.test(clean);
 }
 
+export function getAutoFallbackComputerName(deviceId = '') {
+  const hex = String(deviceId || '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 6)
+    .toUpperCase();
+  return `NKP-PC-${hex || '000000'}`;
+}
+
 export function getSavedComputerName() {
   try {
     if (typeof window !== 'undefined') {

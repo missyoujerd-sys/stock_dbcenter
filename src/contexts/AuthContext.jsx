@@ -18,6 +18,7 @@ import {
     getDeviceInfo,
     detectAccurateDeviceInfo,
     getAccessTimestampInfo,
+    getAutoFallbackComputerName,
     isGenericDeviceLabel,
     normalizeMacAddress,
     saveLockedComputerName,
@@ -341,10 +342,11 @@ export function AuthProvider({ children }) {
 
         const resolvedComputerName =
             (accurateInfo.computerNameAuto ? detectedClean : '') ||
+            (existingComputer && !/^NKP-PC-/i.test(existingComputer) ? existingComputer : '') ||
             manualComputerClean ||
             detectedClean ||
             existingComputer ||
-            '';
+            (accurateInfo.deviceType === 'desktop' ? getAutoFallbackComputerName(accurateInfo.deviceId) : '');
 
         if (resolvedComputerName && !isGenericDeviceLabel(resolvedComputerName)) {
             saveLockedComputerName(resolvedComputerName);
