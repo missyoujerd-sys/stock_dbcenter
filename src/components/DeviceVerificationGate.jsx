@@ -23,8 +23,11 @@ import {
   getFriendlyDeviceLabel,
   getOperatorBlockState,
   isGenericDeviceLabel,
+  isPrivateLanIp,
   MOBILE_PHONE_BRANDS,
+  normalizeIpAddress,
   normalizeMacAddress,
+  saveIpAddress,
   recordInvalidOperatorAttempt,
   validateThaiFullNameParts,
   validateThaiOperatorName,
@@ -71,12 +74,19 @@ export function DeviceVerificationGate() {
       .then(async (info) => {
         if (!active || !info) return;
         let resolvedComputer = info.computerName || '';
-        if (info.deviceType === 'desktop' && !info.computerNameAuto && info.deviceId) {
+        let resolvedIp = normalizeIpAddress(info.ipAddress || '');
+        if (info.deviceId && ((!resolvedComputer && info.deviceType === 'desktop') || !isPrivateLanIp(resolvedIp))) {
           try {
             const snap = await get(ref(db, `hospital_trusted_devices/${info.deviceId}`));
-            const fbComputer = String(snap.val()?.computerName || '').trim();
-            if (fbComputer && !isGenericDeviceLabel(fbComputer)) {
+            const savedData = snap.val() || {};
+            const fbComputer = String(savedData.computerName || '').trim();
+            if (!resolvedComputer && fbComputer && !isGenericDeviceLabel(fbComputer)) {
               resolvedComputer = fbComputer;
+            }
+            const fbIp = normalizeIpAddress(savedData.ipAddress || '');
+            if (!isPrivateLanIp(resolvedIp) && isPrivateLanIp(fbIp)) {
+              resolvedIp = fbIp;
+              saveIpAddress(fbIp);
             }
           } catch {
             // Ignore RTDB fallback
@@ -86,7 +96,9 @@ export function DeviceVerificationGate() {
           resolvedComputer = getAutoFallbackComputerName(info.deviceId);
         }
         if (!active) return;
-        setAccurateInfo(info);
+        setAccurateInfo(
+          resolvedIp && resolvedIp !== info.ipAddress ? { ...info, ipAddress: resolvedIp } : info
+        );
         const validSplit =
           info.userName && validateThaiOperatorName(info.userName).valid
             ? info.userName.trim().split(/\s+/)
@@ -289,7 +301,7 @@ export function DeviceVerificationGate() {
                   <span className="text-rose-400 font-black text-sm leading-none">*</span>
                 </label>
                 <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                  * ภาษาไทยเท่านั้น
+                  * ใช้ชื่อภาษาไทยเท่านั้น
                 </span>
               </div>
               <div className={`flex items-stretch rounded-xl border overflow-hidden ${

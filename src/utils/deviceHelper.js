@@ -847,6 +847,16 @@ export function normalizeIpAddress(raw = '') {
   return '';
 }
 
+export function isPrivateLanIp(ip = '') {
+  const clean = normalizeIpAddress(ip);
+  if (!clean) return false;
+  return (
+    /^10\./.test(clean) ||
+    /^192\.168\./.test(clean) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)
+  );
+}
+
 export function getSavedIpAddress() {
   try {
     return normalizeIpAddress(localStorage.getItem(IP_ADDRESS_STORAGE_KEY) || '');
@@ -859,10 +869,55 @@ export function saveIpAddress(ipAddress) {
   const clean = normalizeIpAddress(ipAddress);
   if (!clean) return;
   try {
+    const existing = getSavedIpAddress();
+    // Never overwrite a verified local LAN IP (e.g. 192.168.7.199) with a public WAN IP
+    if (existing && isPrivateLanIp(existing) && !isPrivateLanIp(clean)) {
+      return;
+    }
     localStorage.setItem(IP_ADDRESS_STORAGE_KEY, clean);
   } catch {
     // Ignore storage restriction
   }
+}
+
+async function detectWebRtcLanIp(timeoutMs = 600) {
+  if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
+    return '';
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let pc = null;
+    const finish = (ip = '') => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        pc?.close();
+      } catch {
+        // Ignore
+      }
+      resolve(ip);
+    };
+    const timer = setTimeout(() => finish(''), timeoutMs);
+    try {
+      pc = new RTCPeerConnection({ iceServers: [] });
+      pc.createDataChannel('');
+      pc.onicecandidate = (evt) => {
+        const cand = evt?.candidate?.candidate || '';
+        if (!cand) return;
+        const match = cand.match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
+        const ip = match ? normalizeIpAddress(match[1]) : '';
+        if (ip && isPrivateLanIp(ip)) {
+          finish(ip);
+        }
+      };
+      pc.createOffer()
+        .then((offer) => pc.setLocalDescription(offer))
+        .catch(() => finish(''));
+    } catch {
+      finish('');
+    }
+  });
 }
 
 async function fetchJsonWithTimeout(url, timeoutMs = 1800) {
@@ -889,6 +944,17 @@ export async function fetchAccurateIpAddress(localOs = null) {
   }
 
   if (typeof window === 'undefined') return '';
+
+  const webRtcIp = await detectWebRtcLanIp(600);
+  if (webRtcIp) {
+    saveIpAddress(webRtcIp);
+    return webRtcIp;
+  }
+
+  const savedLanIp = getSavedIpAddress();
+  if (savedLanIp && isPrivateLanIp(savedLanIp)) {
+    return savedLanIp;
+  }
 
   const edgeJson = await fetchJsonWithTimeout('/api/client-ip', 1500);
   const edgeIp = normalizeIpAddress(edgeJson?.ipAddress || edgeJson?.ip || '');

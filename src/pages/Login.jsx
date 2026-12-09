@@ -16,8 +16,11 @@ import {
     getAutoFallbackComputerName,
     getOperatorBlockState,
     isGenericDeviceLabel,
+    isPrivateLanIp,
     MOBILE_PHONE_BRANDS,
+    normalizeIpAddress,
     normalizeMacAddress,
+    saveIpAddress,
     recordInvalidOperatorAttempt,
     validateThaiFullNameParts,
     validateThaiOperatorName,
@@ -239,12 +242,19 @@ export default function Login() {
             const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
 
             let resolvedComputerName = detectedDevice?.computerName || '';
-            if (detectedDevice?.deviceType === 'desktop' && !detectedDevice?.computerNameAuto && detectedDevice?.deviceId) {
+            let resolvedIpAddress = normalizeIpAddress(detectedDevice?.ipAddress || '');
+            if (detectedDevice?.deviceId && ((!resolvedComputerName && detectedDevice?.deviceType === 'desktop') || !isPrivateLanIp(resolvedIpAddress))) {
                 try {
                     const savedDevSnap = await get(ref(db, `hospital_trusted_devices/${detectedDevice.deviceId}`));
-                    const fbComputer = String(savedDevSnap.val()?.computerName || '').trim();
-                    if (fbComputer && !isGenericDeviceLabel(fbComputer)) {
+                    const savedData = savedDevSnap.val() || {};
+                    const fbComputer = String(savedData.computerName || '').trim();
+                    if (!resolvedComputerName && fbComputer && !isGenericDeviceLabel(fbComputer)) {
                         resolvedComputerName = fbComputer;
+                    }
+                    const fbIp = normalizeIpAddress(savedData.ipAddress || '');
+                    if (!isPrivateLanIp(resolvedIpAddress) && isPrivateLanIp(fbIp)) {
+                        resolvedIpAddress = fbIp;
+                        saveIpAddress(fbIp);
                     }
                 } catch {
                     // Ignore RTDB lookup fallback
@@ -253,6 +263,9 @@ export default function Login() {
             if (detectedDevice?.deviceType === 'desktop' && !resolvedComputerName) {
                 resolvedComputerName = getAutoFallbackComputerName(detectedDevice.deviceId);
             }
+            const finalDevice = resolvedIpAddress && resolvedIpAddress !== detectedDevice?.ipAddress
+                ? { ...detectedDevice, ipAddress: resolvedIpAddress }
+                : detectedDevice;
 
             const existingValid =
                 detectedDevice?.userName && validateThaiOperatorName(detectedDevice.userName).valid
@@ -273,7 +286,7 @@ export default function Login() {
                 partnerId: creds.username.toUpperCase(),
                 partnerName: 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท',
                 statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
-                device: detectedDevice,
+                device: finalDevice,
                 dest,
                 success: true
             });
@@ -351,7 +364,7 @@ export default function Login() {
                 partnerId: company.partnerId || latestFirebaseCreds.username,
                 partnerName: company.name,
                 statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
-                device: detectedDevice,
+                device: finalDevice,
                 dest,
                 success: true
             });
