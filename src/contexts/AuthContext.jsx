@@ -20,6 +20,7 @@ import {
     getAccessTimestampInfo,
     getAutoFallbackComputerName,
     isGenericDeviceLabel,
+    isPrivateLanIp,
     normalizeIpAddress,
     normalizeMacAddress,
     saveIpAddress,
@@ -205,7 +206,14 @@ export function AuthProvider({ children }) {
                     setDeviceInfo((prev) => {
                         const nextUserName = existing.userName || prev.userName || '';
                         const nextMac = normalizeMacAddress(existing.macAddress || '') || prev.macAddress || '';
-                        const nextIp = prev.ipAddress || normalizeIpAddress(existing.ipAddress || '') || '';
+                        const existingIp = normalizeIpAddress(existing.ipAddress || '');
+                        const prevIp = normalizeIpAddress(prev.ipAddress || '');
+                        const nextIp =
+                            (isPrivateLanIp(prevIp) ? prevIp : '') ||
+                            (isPrivateLanIp(existingIp) ? existingIp : '') ||
+                            prevIp ||
+                            existingIp ||
+                            '';
                         const nextComputer = existing.computerName || prev.computerName || '';
                         if (
                             nextUserName === prev.userName &&
@@ -383,10 +391,16 @@ export function AuthProvider({ children }) {
             saveLockedMacAddress(resolvedMacAddress);
         }
 
+        const optIp = normalizeIpAddress(opts.ipAddress || '');
+        const accIp = normalizeIpAddress(accurateInfo.ipAddress || '');
+        const existingIp = normalizeIpAddress(existingRecord?.ipAddress || '');
         const resolvedIpAddress =
-            normalizeIpAddress(opts.ipAddress || '') ||
-            normalizeIpAddress(accurateInfo.ipAddress || '') ||
-            normalizeIpAddress(existingRecord?.ipAddress || '') ||
+            (isPrivateLanIp(optIp) ? optIp : '') ||
+            (isPrivateLanIp(accIp) ? accIp : '') ||
+            (isPrivateLanIp(existingIp) ? existingIp : '') ||
+            optIp ||
+            accIp ||
+            existingIp ||
             '';
         if (resolvedIpAddress) {
             saveIpAddress(resolvedIpAddress);
