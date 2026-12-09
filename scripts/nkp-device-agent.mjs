@@ -46,6 +46,32 @@ function getLocalPhysicalMacAddress() {
   return fallbackMac;
 }
 
+function getLocalPhysicalIpAddress() {
+  const interfaces = os.networkInterfaces();
+  const virtualPattern =
+    /virtual|vmware|vbox|hyper-v|vethernet|tailscale|wireguard|docker|wsl|loopback|bluetooth|zerotier|hamachi/i;
+
+  let fallbackIp = '';
+  for (const [name, list] of Object.entries(interfaces)) {
+    const isVirtual = virtualPattern.test(name);
+    for (const iface of list || []) {
+      if (iface.internal) continue;
+      const isIpv4 = iface.family === 'IPv4' || iface.family === 4;
+      if (!isIpv4) continue;
+      const ip = String(iface.address || '').trim();
+      if (!ip || ip.startsWith('169.254.')) continue;
+      if (!isVirtual) {
+        return ip;
+      }
+      if (!fallbackIp) {
+        fallbackIp = ip;
+      }
+    }
+  }
+
+  return fallbackIp;
+}
+
 function getDevicePayload() {
   const hostname = os.hostname().trim();
   const dnsDomain = (process.env.USERDNSDOMAIN || '').trim().toLowerCase();
@@ -54,6 +80,7 @@ function getDevicePayload() {
       ? `${hostname}.${dnsDomain}`
       : hostname;
   const macAddress = getLocalPhysicalMacAddress();
+  const ipAddress = getLocalPhysicalIpAddress();
   const release = os.release();
   const arch = os.arch() === 'x64' ? 'x64' : os.arch() === 'arm64' ? 'ARM64' : os.arch();
 
@@ -84,6 +111,7 @@ function getDevicePayload() {
     computerName: hostname,
     fullComputerName,
     macAddress,
+    ipAddress,
     osName,
     release,
     arch,

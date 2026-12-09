@@ -178,6 +178,7 @@ export function DeviceVerificationGate() {
         userName: nameCheck.cleanName,
         computerName: cleanComputerName,
         macAddress: cleanMac,
+        ipAddress: accurateInfo?.ipAddress || '',
         deviceBrand: cleanBrand,
       });
     } catch (err) {
@@ -231,7 +232,7 @@ export function DeviceVerificationGate() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
                 <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
-                  <span>{detecting ? '...' : computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
+                  <span>{detecting ? '...' : accurateInfo?.ipAddress || computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
                   <Lock size={10} className="text-amber-300 shrink-0" />
                 </code>
               </div>

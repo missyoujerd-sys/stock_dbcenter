@@ -20,7 +20,9 @@ import {
     getAccessTimestampInfo,
     getAutoFallbackComputerName,
     isGenericDeviceLabel,
+    normalizeIpAddress,
     normalizeMacAddress,
+    saveIpAddress,
     saveLockedComputerName,
     saveLockedMacAddress,
     saveMobileBrand,
@@ -203,10 +205,12 @@ export function AuthProvider({ children }) {
                     setDeviceInfo((prev) => {
                         const nextUserName = existing.userName || prev.userName || '';
                         const nextMac = normalizeMacAddress(existing.macAddress || '') || prev.macAddress || '';
+                        const nextIp = prev.ipAddress || normalizeIpAddress(existing.ipAddress || '') || '';
                         const nextComputer = existing.computerName || prev.computerName || '';
                         if (
                             nextUserName === prev.userName &&
                             nextMac === prev.macAddress &&
+                            nextIp === prev.ipAddress &&
                             nextComputer === prev.computerName
                         ) {
                             return prev;
@@ -215,6 +219,7 @@ export function AuthProvider({ children }) {
                             ...prev,
                             userName: nextUserName,
                             macAddress: nextMac,
+                            ipAddress: nextIp,
                             computerName: nextComputer,
                         };
                     });
@@ -378,6 +383,15 @@ export function AuthProvider({ children }) {
             saveLockedMacAddress(resolvedMacAddress);
         }
 
+        const resolvedIpAddress =
+            normalizeIpAddress(opts.ipAddress || '') ||
+            normalizeIpAddress(accurateInfo.ipAddress || '') ||
+            normalizeIpAddress(existingRecord?.ipAddress || '') ||
+            '';
+        if (resolvedIpAddress) {
+            saveIpAddress(resolvedIpAddress);
+        }
+
         const manualBrandClean = String(opts.deviceBrand || '').trim();
         const isMobileOrTablet = accurateInfo.deviceType !== 'desktop';
         const resolvedDeviceBrand = isMobileOrTablet
@@ -403,6 +417,7 @@ export function AuthProvider({ children }) {
             userName: resolvedUserName,
             computerName: resolvedComputerName,
             macAddress: resolvedMacAddress,
+            ipAddress: resolvedIpAddress,
         });
 
         const nextLoginCount = (Number(existingRecord?.loginCount) || 0) + 1;
@@ -410,6 +425,8 @@ export function AuthProvider({ children }) {
             deviceId: accurateInfo.deviceId,
             macAddress: resolvedMacAddress,
             macAddressAuto: Boolean(accurateInfo.macAddressAuto),
+            ipAddress: resolvedIpAddress,
+            ipAddressAuto: Boolean(accurateInfo.ipAddressAuto),
             userName: resolvedUserName,
             partnerId,
             partnerCompanyId: activePartner?.id || '',

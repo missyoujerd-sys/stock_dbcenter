@@ -5,6 +5,7 @@
 const DEVICE_ID_STORAGE_KEY = 'app_device_id';
 const COMPUTER_NAME_STORAGE_KEY = 'app_computer_name';
 const MAC_ADDRESS_STORAGE_KEY = 'app_device_mac';
+const IP_ADDRESS_STORAGE_KEY = 'app_device_ip';
 const OPERATOR_NAME_STORAGE_KEY = 'app_operator_name';
 const MOBILE_BRAND_STORAGE_KEY = 'app_mobile_brand';
 const OPERATOR_BLOCK_UNTIL_KEY = 'app_operator_block_until';
@@ -702,6 +703,7 @@ export const getDeviceInfo = () => {
   const specs = parseDeviceSpecs(userAgent, platform, null, null);
   const savedComputer = getSavedComputerName();
   const savedMac = getSavedMacAddress();
+  const savedIp = getSavedIpAddress();
   const savedOperator = getSavedOperatorName();
   const savedMobileBrand = specs.deviceType !== 'desktop' ? (specs.deviceBrand || getSavedMobileBrand()) : specs.deviceBrand;
   const resolvedBrand = savedMobileBrand || specs.deviceBrand;
@@ -711,6 +713,8 @@ export const getDeviceInfo = () => {
     deviceId,
     macAddress: savedMac,
     macAddressAuto: false,
+    ipAddress: savedIp,
+    ipAddressAuto: false,
     userName: savedOperator,
     userAgent,
     platform,
@@ -775,11 +779,13 @@ async function fetchLocalSystemDeviceInfo() {
         const json = await res.json();
         const resolvedName = (json?.hostname || json?.computerName || '').trim();
         const resolvedMac = normalizeMacAddress(json?.macAddress || '');
-        if (json?.available && (resolvedName || resolvedMac)) {
+        const resolvedIp = normalizeIpAddress(json?.ipAddress || '');
+        if (json?.available && (resolvedName || resolvedMac || resolvedIp)) {
           return {
             ...json,
             computerName: resolvedName,
             macAddress: resolvedMac,
+            ipAddress: resolvedIp,
             source: json.source || 'local-os',
           };
         }
@@ -807,11 +813,13 @@ async function fetchLocalSystemDeviceInfo() {
         const json = await res.json();
         const resolvedName = (json?.hostname || json?.computerName || '').trim();
         const resolvedMac = normalizeMacAddress(json?.macAddress || '');
-        if (json?.available && (resolvedName || resolvedMac)) {
+        const resolvedIp = normalizeIpAddress(json?.ipAddress || '');
+        if (json?.available && (resolvedName || resolvedMac || resolvedIp)) {
           return {
             ...json,
             computerName: resolvedName,
             macAddress: resolvedMac,
+            ipAddress: resolvedIp,
             source: json.source || 'local-agent',
           };
         }
@@ -826,11 +834,90 @@ async function fetchLocalSystemDeviceInfo() {
   return null;
 }
 
+export function normalizeIpAddress(raw = '') {
+  const clean = String(raw || '')
+    .split(',')[0]
+    .trim()
+    .replace(/^::ffff:/i, '')
+    .replace(/%.*$/, '');
+  if (!clean || clean === '127.0.0.1' || clean === '::1' || clean === '0.0.0.0') return '';
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean) || clean.includes(':')) {
+    return clean;
+  }
+  return '';
+}
+
+export function getSavedIpAddress() {
+  try {
+    return normalizeIpAddress(localStorage.getItem(IP_ADDRESS_STORAGE_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+export function saveIpAddress(ipAddress) {
+  const clean = normalizeIpAddress(ipAddress);
+  if (!clean) return;
+  try {
+    localStorage.setItem(IP_ADDRESS_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 1800) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    if (!res.ok) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchAccurateIpAddress(localOs = null) {
+  const localIp = normalizeIpAddress(localOs?.ipAddress || '');
+  if (localIp) {
+    saveIpAddress(localIp);
+    return localIp;
+  }
+
+  if (typeof window === 'undefined') return '';
+
+  const edgeJson = await fetchJsonWithTimeout('/api/client-ip', 1500);
+  const edgeIp = normalizeIpAddress(edgeJson?.ipAddress || edgeJson?.ip || '');
+  if (edgeIp) {
+    saveIpAddress(edgeIp);
+    return edgeIp;
+  }
+
+  for (const endpoint of [
+    'https://api.ipify.org?format=json',
+    'https://api4.ipify.org?format=json',
+    'https://api64.ipify.org?format=json',
+  ]) {
+    const json = await fetchJsonWithTimeout(endpoint, 1800);
+    const ip = normalizeIpAddress(json?.ip || '');
+    if (ip) {
+      saveIpAddress(ip);
+      return ip;
+    }
+  }
+
+  return '';
+}
+
 /**
  * High-accuracy async detector combining:
  * 1) Local OS Computer Name, Physical MAC Address & Windows build (when running locally / LAN / Electron)
  * 2) Client Hints High-Entropy Values (Windows 11 vs Windows 10, exact Android model)
- * 3) Saved / URL-supplied Computer Name fallback
+ * 3) Accurate IP Address (LAN IP from local OS/agent or Public IP from Vercel Edge / ipify)
  */
 export async function detectAccurateDeviceInfo() {
   const base = getDeviceInfo();
@@ -874,6 +961,13 @@ export async function detectAccurateDeviceInfo() {
     saveLockedMacAddress(detectedMacAddress);
   }
 
+  const detectedIpAddress = await fetchAccurateIpAddress(localOs);
+  const savedIpAddress = getSavedIpAddress();
+  const ipAddress = detectedIpAddress || savedIpAddress || '';
+  if (detectedIpAddress) {
+    saveIpAddress(detectedIpAddress);
+  }
+
   const savedMobileBrand = getSavedMobileBrand();
   const resolvedMobileBrand = specs.deviceType !== 'desktop'
     ? (specs.deviceBrand || savedMobileBrand || '')
@@ -895,6 +989,8 @@ export async function detectAccurateDeviceInfo() {
     computerNameAuto: Boolean(detectedComputerName),
     macAddress,
     macAddressAuto: Boolean(detectedMacAddress),
+    ipAddress,
+    ipAddressAuto: Boolean(detectedIpAddress),
     hostname: localOs?.hostname || '',
     domain: localOs?.domain || '',
     friendlyName: resolvedAccurateName,

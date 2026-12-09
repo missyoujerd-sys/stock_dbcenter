@@ -808,19 +808,34 @@ export default function JobSearch() {
                           {deviceInfo?.userName || currentUser?.displayName || partnerCompany.name}
                         </span>
                       </div>
-                      {(deviceInfo?.macAddress || deviceInfo?.deviceId) && (
-                        <div className="flex flex-col gap-0.5 min-w-0">
-                          <span className="text-[9.5px] font-bold uppercase tracking-wider text-sky-300/90 leading-none">
-                            {deviceInfo?.macAddress ? 'MAC Address' : 'Device UUID'}
-                          </span>
-                          <code className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-sky-100 font-mono text-[11px] font-extrabold tracking-wider leading-tight w-fit max-w-full truncate">
-                            <Lock size={10} className="text-sky-300 shrink-0" />
-                            <span className="truncate">
-                              {deviceInfo?.macAddress
-                                ? deviceInfo.macAddress
-                                : `${deviceInfo.deviceId.slice(0, 8)}...${deviceInfo.deviceId.slice(-4)}`}
-                            </span>
-                          </code>
+                      {(deviceInfo?.ipAddress || deviceInfo?.macAddress || deviceInfo?.deviceId) && (
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          {deviceInfo?.ipAddress && (
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-300/95 leading-none">
+                                IP Address
+                              </span>
+                              <code className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/45 text-emerald-100 font-mono text-[11px] font-extrabold tracking-wider leading-tight w-fit max-w-full truncate">
+                                <Lock size={10} className="text-emerald-300 shrink-0" />
+                                <span className="truncate">{deviceInfo.ipAddress}</span>
+                              </code>
+                            </div>
+                          )}
+                          {(deviceInfo?.macAddress || (!deviceInfo?.ipAddress && deviceInfo?.deviceId)) && (
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[9.5px] font-bold uppercase tracking-wider text-sky-300/90 leading-none">
+                                {deviceInfo?.macAddress ? 'MAC Address' : 'Device UUID'}
+                              </span>
+                              <code className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-sky-100 font-mono text-[11px] font-extrabold tracking-wider leading-tight w-fit max-w-full truncate">
+                                <Lock size={10} className="text-sky-300 shrink-0" />
+                                <span className="truncate">
+                                  {deviceInfo?.macAddress
+                                    ? deviceInfo.macAddress
+                                    : `${deviceInfo.deviceId.slice(0, 8)}...${deviceInfo.deviceId.slice(-4)}`}
+                                </span>
+                              </code>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
