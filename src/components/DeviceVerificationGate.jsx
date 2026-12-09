@@ -19,14 +19,18 @@ import {
   detectAccurateDeviceInfo,
   formatCountdownMs,
   getAccessTimestampInfo,
+  getAutoFallbackComputerName,
   getFriendlyDeviceLabel,
   getOperatorBlockState,
+  isGenericDeviceLabel,
   MOBILE_PHONE_BRANDS,
   normalizeMacAddress,
   recordInvalidOperatorAttempt,
   validateThaiFullNameParts,
   validateThaiOperatorName,
 } from '../utils/deviceHelper';
+import { ref, get } from 'firebase/database';
+import { db } from '../firebase';
 
 /**
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
@@ -64,19 +68,34 @@ export function DeviceVerificationGate() {
   useEffect(() => {
     let active = true;
     detectAccurateDeviceInfo()
-      .then((info) => {
-        if (active && info) {
-          setAccurateInfo(info);
-          const validSplit =
-            info.userName && validateThaiOperatorName(info.userName).valid
-              ? info.userName.trim().split(/\s+/)
-              : [];
-          setFirstNameInput(validSplit[0] || '');
-          setLastNameInput(validSplit.slice(1).join(' ') || '');
-          setComputerNameInput(info.computerName || '');
-          setMobileBrandInput(info.deviceType !== 'desktop' ? (info.deviceBrand || '') : '');
-          setMacAddressInput(info.macAddress || '');
+      .then(async (info) => {
+        if (!active || !info) return;
+        let resolvedComputer = info.computerName || '';
+        if (info.deviceType === 'desktop' && !info.computerNameAuto && info.deviceId) {
+          try {
+            const snap = await get(ref(db, `hospital_trusted_devices/${info.deviceId}`));
+            const fbComputer = String(snap.val()?.computerName || '').trim();
+            if (fbComputer && !isGenericDeviceLabel(fbComputer)) {
+              resolvedComputer = fbComputer;
+            }
+          } catch {
+            // Ignore RTDB fallback
+          }
         }
+        if (info.deviceType === 'desktop' && !resolvedComputer) {
+          resolvedComputer = getAutoFallbackComputerName(info.deviceId);
+        }
+        if (!active) return;
+        setAccurateInfo(info);
+        const validSplit =
+          info.userName && validateThaiOperatorName(info.userName).valid
+            ? info.userName.trim().split(/\s+/)
+            : [];
+        setFirstNameInput(validSplit[0] || '');
+        setLastNameInput(validSplit.slice(1).join(' ') || '');
+        setComputerNameInput(resolvedComputer);
+        setMobileBrandInput(info.deviceType !== 'desktop' ? (info.deviceBrand || '') : '');
+        setMacAddressInput(info.macAddress || '');
       })
       .finally(() => {
         if (active) setDetecting(false);
@@ -145,11 +164,9 @@ export function DeviceVerificationGate() {
       return;
     }
 
-    const cleanComputerName = isDesktop ? (computerNameInput || accurateInfo?.computerName || '').trim() : '';
-    if (isDesktop && !accurateInfo?.computerNameAuto && !cleanComputerName) {
-      setLocalError('กรุณาระบุชื่อเครื่อง (Computer Name) เช่น comp_AcerN4640G');
-      return;
-    }
+    const cleanComputerName = isDesktop
+      ? (computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)).trim()
+      : '';
 
     const cleanMac = normalizeMacAddress(macAddressInput || accurateInfo?.macAddress || '');
     clearOperatorBlock();
@@ -209,35 +226,15 @@ export function DeviceVerificationGate() {
                 ? `${partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}${partnerCompany.name}`
                 : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
             </div>
-            {/* Mark 1: Computer Name (for Desktop PC) or Brand/Model (for Mobile) */}
+            {/* Mark 1: Automatic Computer Name (Desktop PC) or Brand/Model (Mobile) */}
             {isDesktop ? (
-              accurateInfo?.computerNameAuto || accurateInfo?.computerName ? (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
-                  <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
-                    <span>{detecting ? '...' : computerNameInput || accurateInfo.computerName}</span>
-                    <Lock size={10} className="text-amber-300 shrink-0" />
-                  </code>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="nkp-gate-computer-name" className="text-amber-200 font-bold shrink-0 m-0">
-                    ชื่อเครื่อง <span className="text-rose-400">*</span>:
-                  </label>
-                  <input
-                    id="nkp-gate-computer-name"
-                    type="text"
-                    value={computerNameInput}
-                    onChange={(e) => {
-                      setComputerNameInput(e.target.value);
-                      if (localError) setLocalError('');
-                    }}
-                    placeholder="เช่น comp_AcerN4640G"
-                    autoComplete="off"
-                    className="max-w-[190px] w-full px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-300/55 text-amber-200 font-mono text-xs font-extrabold text-right placeholder:text-slate-500 outline-none focus:border-amber-300"
-                  />
-                </div>
-              )
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
+                <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
+                  <span>{detecting ? '...' : computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
+                  <Lock size={10} className="text-amber-300 shrink-0" />
+                </code>
+              </div>
             ) : !accurateInfo?.deviceBrandAuto ? (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="nkp-gate-mobile-brand" className="text-slate-400 font-semibold shrink-0 m-0">
