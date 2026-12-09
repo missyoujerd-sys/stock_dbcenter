@@ -239,15 +239,26 @@ export function DeviceVerificationGate() {
                 ? `${partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}${partnerCompany.name}`
                 : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
             </div>
-            {/* Mark 1: Automatic Computer Name (Desktop PC) or Brand/Model (Mobile) */}
+            {/* Mark 1: Automatic Computer Name & IP Address (Desktop PC) or Brand/Model (Mobile) */}
             {isDesktop ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
-                <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
-                  <span>{detecting ? '...' : accurateInfo?.ipAddress || computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
-                  <Lock size={10} className="text-amber-300 shrink-0" />
-                </code>
-              </div>
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
+                  <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
+                    <span>{detecting ? '...' : computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
+                    <Lock size={10} className="text-amber-300 shrink-0" />
+                  </code>
+                </div>
+                {(detecting || accurateInfo?.ipAddress) && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 font-semibold shrink-0">IP Address:</span>
+                    <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-emerald-200 bg-emerald-500/15 px-2.5 py-0.5 rounded-lg border border-emerald-400/45 break-all text-right">
+                      <span>{detecting ? '...' : accurateInfo.ipAddress}</span>
+                      <Lock size={10} className="text-emerald-300 shrink-0" />
+                    </code>
+                  </div>
+                )}
+              </>
             ) : !accurateInfo?.deviceBrandAuto ? (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="nkp-gate-mobile-brand" className="text-slate-400 font-semibold shrink-0 m-0">
