@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Building2,
   CheckCircle2,
   Clock,
   Laptop,
@@ -34,12 +35,13 @@ import {
 } from '../utils/deviceHelper';
 import { ref, get } from 'firebase/database';
 import { db } from '../firebase';
+import { PARTNER_COMPANIES } from '../data/partnerCompanies';
 
 /**
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
  */
 export function DeviceVerificationGate() {
-  const { currentUser, isAdmin_2, partnerCompany, deviceInfo, trustCurrentDevice, deviceError } = useAuth();
+  const { currentUser, isAdmin_2, partnerCompany, selectPartnerCompany, deviceInfo, trustCurrentDevice, deviceError } = useAuth();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
   const initialSplit =
     deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
@@ -47,6 +49,7 @@ export function DeviceVerificationGate() {
       : [];
   const [firstNameInput, setFirstNameInput] = useState(initialSplit[0] || '');
   const [lastNameInput, setLastNameInput] = useState(initialSplit.slice(1).join(' ') || '');
+  const [selectedPartnerId, setSelectedPartnerId] = useState(partnerCompany?.id || '');
   const [computerNameInput, setComputerNameInput] = useState(deviceInfo?.computerName || '');
   const [mobileBrandInput, setMobileBrandInput] = useState(
     deviceInfo?.deviceType !== 'desktop' ? (deviceInfo?.deviceBrand || '') : ''
@@ -59,6 +62,7 @@ export function DeviceVerificationGate() {
   const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
   const firstNameInputRef = useRef(null);
   const lastNameInputRef = useRef(null);
+  const partnerSelectRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -176,6 +180,16 @@ export function DeviceVerificationGate() {
       return;
     }
 
+    const activeCompany =
+      partnerCompany ||
+      PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+      null;
+    if (!isAdmin_2 && !activeCompany) {
+      setLocalError('กรุณาเลือกบริษัทคู่ค้า ร.พ.นครพิงค์ *');
+      partnerSelectRef.current?.focus();
+      return;
+    }
+
     const cleanComputerName = isDesktop
       ? (computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)).trim()
       : '';
@@ -186,7 +200,10 @@ export function DeviceVerificationGate() {
     setLocalError('');
     setSubmitting(true);
     try {
-      await trustCurrentDevice(partnerCompany, {
+      if (activeCompany) {
+        selectPartnerCompany(activeCompany);
+      }
+      await trustCurrentDevice(activeCompany, {
         userName: nameCheck.cleanName,
         computerName: cleanComputerName,
         macAddress: cleanMac,
@@ -234,32 +251,21 @@ export function DeviceVerificationGate() {
 
           {/* Device Spec + Operator Info Card */}
           <div className="rounded-2xl bg-white/[0.06] border border-white/15 p-3.5 space-y-2.5 text-xs text-left">
-            <div className="text-center text-amber-200 font-extrabold text-[13px] pb-2 border-b border-white/10">
-              {partnerCompany?.name
-                ? `${partnerCompany.partnerId ? `${partnerCompany.partnerId} • ` : ''}${partnerCompany.name}`
-                : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
-            </div>
-            {/* Mark 1: Automatic Computer Name & IP Address (Desktop PC) or Brand/Model (Mobile) */}
-            {isDesktop ? (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400 font-semibold shrink-0">ชื่อเครื่อง:</span>
-                  <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-amber-200 bg-amber-400/15 px-2.5 py-0.5 rounded-lg border border-amber-300/45 break-all text-right">
-                    <span>{detecting ? '...' : computerNameInput || accurateInfo?.computerName || getAutoFallbackComputerName(accurateInfo?.deviceId)}</span>
-                    <Lock size={10} className="text-amber-300 shrink-0" />
-                  </code>
+            {(() => {
+              const previewCompany =
+                partnerCompany ||
+                PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+                null;
+              return (
+                <div className="text-center text-amber-200 font-extrabold text-[13px] pb-2 border-b border-white/10">
+                  {previewCompany?.name
+                    ? `${previewCompany.partnerId ? `${previewCompany.partnerId} • ` : ''}${previewCompany.name}`
+                    : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
                 </div>
-                {(detecting || accurateInfo?.ipAddress) && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-400 font-semibold shrink-0">IP Address:</span>
-                    <code className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-emerald-200 bg-emerald-500/15 px-2.5 py-0.5 rounded-lg border border-emerald-400/45 break-all text-right">
-                      <span>{detecting ? '...' : accurateInfo.ipAddress}</span>
-                      <Lock size={10} className="text-emerald-300 shrink-0" />
-                    </code>
-                  </div>
-                )}
-              </>
-            ) : !accurateInfo?.deviceBrandAuto ? (
+              );
+            })()}
+            {/* Mobile/Tablet Brand/Model (hidden on Desktop PC) */}
+            {!isDesktop && (!accurateInfo?.deviceBrandAuto ? (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="nkp-gate-mobile-brand" className="text-slate-400 font-semibold shrink-0 m-0">
                   ยี่ห้อ / รุ่นเครื่อง <span className="text-rose-400 font-black">*</span>:
@@ -286,7 +292,7 @@ export function DeviceVerificationGate() {
                   {detecting ? 'กำลังตรวจสอบ...' : lockedDeviceName}
                 </span>
               </div>
-            )}
+            ))}
 
             {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for PC) */}
             <div className="flex items-center justify-between gap-2">
@@ -366,6 +372,69 @@ export function DeviceVerificationGate() {
                 </div>
               )}
             </div>
+
+            {/* Mark 1: Required Nakornping Partner Company Selector + ID Badge */}
+            {!isAdmin_2 && !partnerCompany && (() => {
+              const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
+              return (
+                <div className={`space-y-1.5 rounded-xl bg-slate-950/55 border p-2.5 ${
+                  localError && !selectedComp ? 'border-rose-400/75' : 'border-white/15'
+                }`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label
+                      htmlFor="nkp-gate-partner-company"
+                      className="inline-flex items-center gap-1.5 text-amber-200 font-extrabold text-xs m-0"
+                    >
+                      <Building2 size={13} className="text-amber-300 shrink-0" />
+                      <span>บริษัทคู่ค้า ร.พ.นครพิงค์</span>
+                      <span className="text-rose-400 font-black text-sm leading-none">*</span>
+                    </label>
+                    {selectedComp ? (
+                      <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-yellow-300 to-amber-500 text-slate-950 font-mono text-[10.5px] font-black tracking-wider whitespace-nowrap shrink-0">
+                        ID: {selectedComp.partnerId}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                        * บังคับเลือกบริษัท
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    ref={partnerSelectRef}
+                    id="nkp-gate-partner-company"
+                    required
+                    disabled={operatorBlock.blocked || submitting}
+                    value={selectedPartnerId}
+                    onChange={(e) => {
+                      setSelectedPartnerId(e.target.value);
+                      if (localError) setLocalError('');
+                    }}
+                    className={`w-full px-2.5 py-2.5 rounded-xl bg-slate-900/95 border text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                      localError && !selectedComp
+                        ? 'border-rose-400 text-rose-200'
+                        : selectedPartnerId
+                        ? 'border-amber-300/60 text-amber-200'
+                        : 'border-amber-300/50 text-slate-400'
+                    }`}
+                  >
+                    <option value="">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
+                    {PARTNER_COMPANIES.map((comp) => (
+                      <option key={comp.id} value={comp.id} className="bg-slate-900 text-white">
+                        {comp.partnerId} • {comp.name}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedComp && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[11.5px]">
+                      <span className="text-emerald-200 font-bold truncate">{selectedComp.name}</span>
+                      <code className="text-yellow-300 font-mono font-black shrink-0">
+                        {selectedComp.partnerId}
+                      </code>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">

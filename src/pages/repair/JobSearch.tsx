@@ -503,12 +503,18 @@ export default function JobSearch() {
 
   const executeSearch = async (rawTerm?: string, overrideMode?: JobFilterMode) => {
     const keyword = (rawTerm !== undefined ? rawTerm : inputKeyword).trim();
+    if (!keyword) {
+      setInputKeyword('');
+      setAppliedKeyword('');
+      setHasSearched(false);
+      setLastScannedCode('');
+      searchInputRef.current?.focus();
+      return;
+    }
     const targetMode = overrideMode || filterMode;
     setAppliedKeyword(keyword);
     setHasSearched(true);
-    if (keyword) {
-      setLastScannedCode(keyword);
-    }
+    setLastScannedCode(keyword);
 
     if ((apiConfig.mode === 'api' || apiConfig.mode === 'hybrid') && apiConfig.apiUrl.trim()) {
       await loadJobs(apiConfig, keyword, targetMode);
@@ -533,13 +539,22 @@ export default function JobSearch() {
     executeSearch();
   };
 
-  const handleClearSearch = () => {
+  const handleClearSearch = useCallback(() => {
     setInputKeyword('');
     setAppliedKeyword('');
     setHasSearched(false);
     setLastScannedCode('');
     searchInputRef.current?.focus();
-  };
+  }, []);
+
+  const closeJobDetailAndReset = useCallback(() => {
+    setSelectedJob(null);
+    setInputKeyword('');
+    setAppliedKeyword('');
+    setHasSearched(false);
+    setLastScannedCode('');
+    setTimeout(() => searchInputRef.current?.focus(), 40);
+  }, []);
 
   const handleTestApi = async () => {
     if (!draftApiConfig.apiUrl.trim()) {
@@ -808,7 +823,7 @@ export default function JobSearch() {
                           {deviceInfo?.userName || currentUser?.displayName || partnerCompany.name}
                         </span>
                       </div>
-                      {(deviceInfo?.computerName || deviceInfo?.ipAddress || deviceInfo?.macAddress || deviceInfo?.deviceId) && (
+                      {deviceInfo?.deviceType !== 'desktop' && (deviceInfo?.computerName || deviceInfo?.ipAddress || deviceInfo?.macAddress || deviceInfo?.deviceId) && (
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                           {deviceInfo?.computerName && (
                             <div className="flex flex-col gap-0.5 min-w-0">
@@ -1007,100 +1022,10 @@ export default function JobSearch() {
         </div>
       )}
 
-      {/* Live Firebase Realtime Results & Status Board */}
-      <div className="relative z-10 space-y-4">
-        {/* Exact Barcode Hit Spotlight Card */}
-        {hasSearched && exactMatchJob && (
-          <div className="rounded-2xl sm:rounded-3xl bg-gradient-to-br from-emerald-50 via-white to-blue-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-blue-950/30 border-2 border-emerald-400/70 dark:border-emerald-500/40 p-4 sm:p-6 shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-              <div className="space-y-2 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500 text-white shadow-sm">
-                    <ScanBarcode size={14} />
-                    พบข้อมูลตรงกับบาร์โค้ด {lastScannedCode ? `"${lastScannedCode}"` : ''}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black ${
-                      exactMatchJob.stage === 'complete'
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                    }`}
-                  >
-                    {exactMatchJob.stage === 'complete' ? <CheckCircle2 size={14} /> : <Wrench size={14} />}
-                    {exactMatchJob.stageLabel} ({exactMatchJob.status})
-                  </span>
-                </div>
-
-                <div className="text-base sm:text-xl font-black text-slate-900 dark:text-white break-words">
-                  #{exactMatchJob.jobNumber} — {exactMatchJob.equipmentModel}
-                </div>
-
-                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                  <span><strong>ครุภัณฑ์:</strong> {exactMatchJob.assetNumber}</span>
-                  <span><strong>S/N:</strong> <code className="font-mono text-blue-600 dark:text-blue-400">{exactMatchJob.serialNumber}</code></span>
-                  <span><strong>บริษัท/ผู้รับซ่อม:</strong> {exactMatchJob.companyName}</span>
-                  <span><strong>อาการ:</strong> {exactMatchJob.problemDescription}</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openJobDetail(exactMatchJob)}
-                className="w-full lg:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 transition-all cursor-pointer shrink-0 border-0"
-              >
-                <Eye size={16} />
-                จัดการ / ดูรายละเอียด Jop
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Live Repair Queue Table Focused on Jop Number Lookup & Job Completion */}
-        <div className="rounded-[22px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
-          <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-2 min-w-0">
-              <FileText size={18} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5 sm:mt-0" />
-              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                <span className="font-extrabold text-slate-800 dark:text-white text-[13.5px] sm:text-[15px] leading-snug">
-                  ตารางค้นหาเลขที่ Jop &amp; แจ้งรายละเอียดจบงาน ({filteredJobs.length} รายการ)
-                </span>
-                {appliedKeyword && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                    เลขที่ Jop / คำค้น: "{appliedKeyword}"
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* KPI Status Filter Pills (Balanced 2x2 Grid on Mobile, Single Row Pill Bar on Desktop) */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
-              {([
-                { id: 'all', label: 'ทั้งหมด', count: bucketCounts.all, active: 'bg-slate-800 text-white border-slate-800 dark:bg-white dark:text-slate-900', idle: 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
-                { id: 'waiting', label: 'รอรับเคส', count: bucketCounts.waiting, active: 'bg-amber-500 text-white border-amber-500', idle: 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30' },
-                { id: 'in_progress', label: 'กำลังซ่อม / รออะไหล่', count: bucketCounts.in_progress, active: 'bg-blue-600 text-white border-blue-600', idle: 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30' },
-                { id: 'completed', label: 'ซ่อมเสร็จ / จบงาน', count: bucketCounts.completed, active: 'bg-emerald-600 text-white border-emerald-600', idle: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' },
-              ] as const).map((tab) => {
-                const isAct = statusTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStatusTab(tab.id)}
-                    className={`inline-flex items-center justify-between sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold border cursor-pointer transition-all min-w-0 ${
-                      isAct ? `${tab.active} shadow-sm` : tab.idle
-                    }`}
-                  >
-                    <span className="truncate">{tab.label}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-black shrink-0 ${
-                      isAct ? 'bg-white/25 text-white dark:bg-slate-900/20' : 'bg-white/80 dark:bg-slate-900/50'
-                    }`}>
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      {/* Live Firebase Realtime Results Table (Shown ONLY after searching a Jop number in Box 1) */}
+      {hasSearched && appliedKeyword.trim() && (
+        <div className="relative z-10 space-y-4">
+          <div className="rounded-[22px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
 
           {loading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
@@ -1357,8 +1282,9 @@ export default function JobSearch() {
               </div>
             </>
           )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Job Detail Modal - Viewport-Pinned Portal & All-Phone Responsive Luxury Layout */}
       {selectedJob && typeof document !== 'undefined' && createPortal(
@@ -1368,7 +1294,7 @@ export default function JobSearch() {
             paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
             paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
           }}
-          onClick={() => setSelectedJob(null)}
+          onClick={closeJobDetailAndReset}
         >
           <div
             className="bg-white dark:bg-slate-900 rounded-[22px] sm:rounded-3xl max-w-6xl w-full shadow-2xl border-2 border-amber-300/70 dark:border-slate-700 overflow-hidden max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
@@ -1421,7 +1347,7 @@ export default function JobSearch() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedJob(null)}
+                    onClick={closeJobDetailAndReset}
                     className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer border border-white/25 shrink-0 transition-colors"
                     aria-label="ปิดหน้าต่าง"
                   >
@@ -2006,7 +1932,7 @@ export default function JobSearch() {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedJob(null)}
+                                  onClick={closeJobDetailAndReset}
                                   className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 min-h-[48px] rounded-xl text-sm sm:text-base font-black bg-gradient-to-r from-red-950 via-red-800 to-rose-800 hover:brightness-110 active:scale-[0.98] text-white border-2 border-red-400/80 shadow-[0_10px_28px_-6px_rgba(220,38,38,0.65)] cursor-pointer transition-all"
                                 >
                                   <CheckCircle2 size={18} className="text-amber-300 shrink-0" />
@@ -2056,7 +1982,7 @@ export default function JobSearch() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setSelectedJob(null)}
+                      onClick={closeJobDetailAndReset}
                       className="px-5 py-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs sm:text-sm font-extrabold hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer border-0"
                     >
                       ปิด

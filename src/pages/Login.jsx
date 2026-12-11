@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { ref, get, onValue, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
 import {
@@ -26,6 +26,7 @@ import {
     validateThaiOperatorName,
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
+import { PARTNER_COMPANIES } from '../data/partnerCompanies';
 
 const DEFAULT_QR_CREDS = { username: 'itt', password: 'ittitt12345678' };
 
@@ -57,6 +58,7 @@ export default function Login() {
     });
     const [firstNameInput, setFirstNameInput] = useState('');
     const [lastNameInput, setLastNameInput] = useState('');
+    const [selectedPartnerId, setSelectedPartnerId] = useState('');
     const [computerNameInput, setComputerNameInput] = useState('');
     const [mobileBrandInput, setMobileBrandInput] = useState('');
     const [macAddressInput, setMacAddressInput] = useState('');
@@ -66,6 +68,7 @@ export default function Login() {
     const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
     const firstNameInputRef = useRef(null);
     const lastNameInputRef = useRef(null);
+    const partnerSelectRef = useRef(null);
     const autoLoginStartedRef = useRef(false);
 
     useEffect(() => {
@@ -273,6 +276,7 @@ export default function Login() {
                     : [];
             setFirstNameInput(existingValid[0] || '');
             setLastNameInput(existingValid.slice(1).join(' ') || '');
+            setSelectedPartnerId('');
             setComputerNameInput(resolvedComputerName);
             setMobileBrandInput(
                 detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : ''
@@ -352,6 +356,7 @@ export default function Login() {
             const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
 
             setUserNameInput(detectedDevice?.userName || '');
+            setSelectedPartnerId(company?.id || '');
             setMobileBrandInput(
                 detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : ''
             );
@@ -421,6 +426,16 @@ export default function Login() {
             return;
         }
 
+        const activeCompany =
+            autoLoginState.company ||
+            PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+            null;
+        if (!activeCompany) {
+            setConfirmError('กรุณาเลือกบริษัทคู่ค้า ร.พ.นครพิงค์ *');
+            partnerSelectRef.current?.focus();
+            return;
+        }
+
         const cleanComputerName = isDesktop
             ? (computerNameInput || dev?.computerName || getAutoFallbackComputerName(dev?.deviceId)).trim()
             : '';
@@ -432,7 +447,8 @@ export default function Login() {
         setConfirmError('');
         setConfirmingDevice(true);
         try {
-            await trustCurrentDevice(autoLoginState.company, {
+            selectPartnerCompany(activeCompany);
+            await trustCurrentDevice(activeCompany, {
                 userName: nameCheck.cleanName,
                 computerName: cleanComputerName,
                 macAddress: cleanMac,
@@ -586,67 +602,30 @@ export default function Login() {
                         gap: '9px',
                         marginBottom: '1rem',
                     }}>
-                        {/* Centered Notice (Mark 1) */}
-                        <div style={{
-                            textAlign: 'center',
-                            color: '#fde68a',
-                            fontWeight: 800,
-                            fontSize: '0.82rem',
-                            paddingBottom: '8px',
-                            borderBottom: '1px solid rgba(255,255,255,0.12)',
-                        }}>
-                            {autoLoginState.company
-                                ? `${autoLoginState.partnerId} • ${autoLoginState.partnerName}`
-                                : 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท'}
-                        </div>
-
-                        {/* Mark 1: Automatic Computer Name & IP Address (Desktop PC) or Brand/Model (Mobile) */}
-                        {autoLoginState.device?.deviceType === 'desktop' ? (
-                            <>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ชื่อเครื่อง:</span>
-                                    <code style={{
-                                        color: '#fef08a',
-                                        background: 'rgba(251,191,36,0.14)',
-                                        border: '1px solid rgba(251,191,36,0.45)',
-                                        padding: '2px 9px',
-                                        borderRadius: '7px',
-                                        fontSize: '0.78rem',
-                                        fontWeight: 800,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '5px',
-                                        wordBreak: 'break-all',
-                                        textAlign: 'right',
-                                    }}>
-                                        <span>{computerNameInput || autoLoginState.device?.computerName || getAutoFallbackComputerName(autoLoginState.device?.deviceId)}</span>
-                                        <Lock size={10} color="#fbbf24" style={{ flexShrink: 0 }} />
-                                    </code>
+                        {/* Centered Notice (Selected Partner ID + Name) */}
+                        {(() => {
+                            const activePreviewCompany =
+                                autoLoginState.company ||
+                                PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+                                null;
+                            return (
+                                <div style={{
+                                    textAlign: 'center',
+                                    color: '#fde68a',
+                                    fontWeight: 800,
+                                    fontSize: '0.82rem',
+                                    paddingBottom: '8px',
+                                    borderBottom: '1px solid rgba(255,255,255,0.12)',
+                                }}>
+                                    {activePreviewCompany
+                                        ? `${activePreviewCompany.partnerId} • ${activePreviewCompany.name}`
+                                        : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
                                 </div>
-                                {autoLoginState.device?.ipAddress && (
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>IP Address:</span>
-                                        <code style={{
-                                            color: '#6ee7b7',
-                                            background: 'rgba(16,185,129,0.14)',
-                                            border: '1px solid rgba(52,211,153,0.45)',
-                                            padding: '2px 9px',
-                                            borderRadius: '7px',
-                                            fontSize: '0.78rem',
-                                            fontWeight: 800,
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: '5px',
-                                            wordBreak: 'break-all',
-                                            textAlign: 'right',
-                                        }}>
-                                            <span>{autoLoginState.device.ipAddress}</span>
-                                            <Lock size={10} color="#34d399" style={{ flexShrink: 0 }} />
-                                        </code>
-                                    </div>
-                                )}
-                            </>
-                        ) : !autoLoginState.device?.deviceBrandAuto ? (
+                            );
+                        })()}
+
+                        {/* Mobile/Tablet Brand/Model (hidden on Desktop PC) */}
+                        {autoLoginState.device?.deviceType !== 'desktop' && (!autoLoginState.device?.deviceBrandAuto ? (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                 <label htmlFor="nkp-login-mobile-brand" style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0, margin: 0 }}>
                                     ยี่ห้อ / รุ่นเครื่อง <span style={{ color: '#fb7185', fontWeight: 900 }}>*</span>:
@@ -684,7 +663,7 @@ export default function Login() {
                                     {mobileBrandInput || autoLoginState.device?.deviceBrand || '-'}
                                 </span>
                             </div>
-                        )}
+                        ))}
 
                         {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for desktop) */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
@@ -843,6 +822,125 @@ export default function Login() {
                                 </div>
                             )}
                         </div>
+
+                        {/* Mark 1: Required Nakornping Partner Company Selector + ID Badge */}
+                        {!autoLoginState.company && (() => {
+                            const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
+                            return (
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '6px',
+                                    padding: '10px',
+                                    borderRadius: '12px',
+                                    background: 'rgba(15,23,42,0.58)',
+                                    border: confirmError && !selectedComp
+                                        ? '1px solid rgba(251,113,133,0.75)'
+                                        : '1px solid rgba(255,255,255,0.14)',
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                        <label
+                                            htmlFor="nkp-login-partner-company"
+                                            style={{
+                                                color: '#fde68a',
+                                                fontWeight: 800,
+                                                fontSize: '0.78rem',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '5px',
+                                                margin: 0,
+                                            }}
+                                        >
+                                            <Building2 size={13} color="#fbbf24" />
+                                            <span>บริษัทคู่ค้า ร.พ.นครพิงค์</span>
+                                            <span style={{ color: '#fb7185', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1 }}>*</span>
+                                        </label>
+                                        {selectedComp ? (
+                                            <span style={{
+                                                padding: '2px 8px',
+                                                borderRadius: '999px',
+                                                background: 'linear-gradient(90deg, #fde047, #f59e0b)',
+                                                color: '#0f172a',
+                                                fontSize: '0.68rem',
+                                                fontWeight: 900,
+                                                fontFamily: 'monospace',
+                                                letterSpacing: '0.03em',
+                                                whiteSpace: 'nowrap',
+                                            }}>
+                                                ID: {selectedComp.partnerId}
+                                            </span>
+                                        ) : (
+                                            <span style={{
+                                                padding: '2px 8px',
+                                                borderRadius: '999px',
+                                                background: 'rgba(244,63,94,0.18)',
+                                                border: '1px solid rgba(251,113,133,0.45)',
+                                                color: '#fecdd3',
+                                                fontSize: '0.68rem',
+                                                fontWeight: 800,
+                                                whiteSpace: 'nowrap',
+                                            }}>
+                                                * บังคับเลือกบริษัท
+                                            </span>
+                                        )}
+                                    </div>
+                                    <select
+                                        ref={partnerSelectRef}
+                                        id="nkp-login-partner-company"
+                                        required
+                                        disabled={operatorBlock.blocked || confirmingDevice}
+                                        value={selectedPartnerId}
+                                        onChange={(e) => {
+                                            setSelectedPartnerId(e.target.value);
+                                            if (confirmError) setConfirmError('');
+                                        }}
+                                        style={{
+                                            width: '100%',
+                                            padding: '9px 10px',
+                                            borderRadius: '10px',
+                                            background: 'rgba(15,23,42,0.92)',
+                                            border: confirmError && !selectedComp
+                                                ? '1.5px solid #fb7185'
+                                                : '1.5px solid rgba(251,191,36,0.55)',
+                                            color: selectedPartnerId ? '#fef08a' : '#94a3b8',
+                                            fontSize: '0.84rem',
+                                            fontWeight: 700,
+                                            outline: 'none',
+                                            cursor: operatorBlock.blocked ? 'not-allowed' : 'pointer',
+                                        }}
+                                    >
+                                        <option value="" style={{ color: '#94a3b8', background: '#0f172a' }}>
+                                            -- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --
+                                        </option>
+                                        {PARTNER_COMPANIES.map((comp) => (
+                                            <option key={comp.id} value={comp.id} style={{ color: '#ffffff', background: '#0f172a' }}>
+                                                {comp.partnerId} • {comp.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {selectedComp && (
+                                        <div style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: '8px',
+                                            padding: '5px 9px',
+                                            borderRadius: '8px',
+                                            background: 'rgba(16,185,129,0.14)',
+                                            border: '1px solid rgba(52,211,153,0.4)',
+                                            fontSize: '0.73rem',
+                                        }}>
+                                            <span style={{ color: '#a7f3d0', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {selectedComp.name}
+                                            </span>
+                                            <code style={{ color: '#fde047', fontWeight: 900, flexShrink: 0 }}>
+                                                {selectedComp.partnerId}
+                                            </code>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
