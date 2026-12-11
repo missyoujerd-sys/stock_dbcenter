@@ -219,11 +219,32 @@ export function DeviceVerificationGate() {
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-gradient-to-br from-[#071426] via-[#0d2240] to-[#08241d] flex items-center justify-center p-3 sm:p-6 font-['Prompt']">
-      <div className="w-full max-w-md rounded-[26px] p-[1.5px] bg-gradient-to-br from-amber-300 via-sky-400/60 to-emerald-400 shadow-[0_30px_80px_-12px_rgba(0,0,0,0.85)]">
+      <div className="w-full max-w-md rounded-[26px] p-[2px] bg-gradient-to-br from-sky-500 via-cyan-500 to-emerald-500 shadow-[0_28px_70px_-12px_rgba(15,23,42,0.55)]">
         <form
           onSubmit={handleTrustDevice}
-          className="rounded-[24px] overflow-hidden bg-gradient-to-b from-[#0f172a] via-[#142038] to-[#0b1322] text-white p-5 sm:p-6 space-y-4 relative text-center"
+          style={{
+            background: 'linear-gradient(170deg, #b8d3ec 0%, #d4e6f6 50%, #c2dfea 100%)',
+          }}
+          className="rounded-[24px] overflow-hidden text-[#0b2545] p-5 sm:p-6 relative text-center"
         >
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              backgroundImage: "url('/nkp-it-bg.jpg')",
+              backgroundSize: '90% auto',
+              backgroundPosition: 'center 48%',
+              backgroundRepeat: 'no-repeat',
+              mixBlendMode: 'multiply',
+              opacity: 0.92,
+              WebkitMaskImage: 'radial-gradient(43% 31% at 50% 48%, #000 55%, transparent 98%)',
+              maskImage: 'radial-gradient(43% 31% at 50% 48%, #000 55%, transparent 98%)',
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          />
+          <div className="relative z-10 space-y-4">
           {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop) */}
           <div className="flex flex-col items-center">
             <div className="relative w-36 h-36 sm:w-40 sm:h-40 rounded-[28px] bg-gradient-to-br from-white via-sky-50 to-emerald-50 p-2.5 sm:p-3 border-[2.5px] border-amber-400 shadow-[0_0_36px_rgba(56,189,248,0.28),0_18px_36px_rgba(0,0,0,0.55)] flex items-center justify-center mb-3.5">
@@ -235,7 +256,7 @@ export function DeviceVerificationGate() {
             </div>
 
             <div className="flex items-center justify-center gap-2 mb-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-extrabold">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/95 border border-emerald-500 text-emerald-800 text-[11px] font-extrabold shadow-xs">
                 <Lock size={11} />
                 <span>เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login</span>
               </div>
@@ -244,20 +265,20 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            <h3 className="text-lg font-black text-white m-0 leading-snug break-words">
+            <h3 className="text-lg font-black text-[#0b2545] m-0 leading-snug break-words drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]">
               {detecting ? 'กำลังอ่านข้อมูลเครื่อง...' : lockedDeviceName}
             </h3>
           </div>
 
           {/* Device Spec + Operator Info Card */}
-          <div className="rounded-2xl bg-white/[0.06] border border-white/15 p-3.5 space-y-2.5 text-xs text-left">
+          <div className="rounded-2xl bg-white/80 backdrop-blur-xs border border-sky-900/20 shadow-md p-3.5 space-y-2.5 text-xs text-left">
             {(() => {
               const previewCompany =
                 partnerCompany ||
                 PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
                 null;
               return (
-                <div className="text-center text-amber-200 font-extrabold text-[13px] pb-2 border-b border-white/10">
+                <div className="text-center text-[#0b3d5c] font-black text-[13px] pb-2 border-b border-sky-900/15">
                   {previewCompany?.name
                     ? `${previewCompany.partnerId ? `${previewCompany.partnerId} • ` : ''}${previewCompany.name}`
                     : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
@@ -296,8 +317,8 @@ export function DeviceVerificationGate() {
 
             {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for PC) */}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-semibold shrink-0">ระบบปฏิบัติการ:</span>
-              <span className="text-emerald-300 font-extrabold truncate text-right">
+              <span className="text-slate-600 font-bold shrink-0">ระบบปฏิบัติการ:</span>
+              <span className="text-emerald-700 font-black truncate text-right">
                 {detecting ? '...' : accurateInfo?.osName || '-'}
               </span>
             </div>
@@ -305,28 +326,28 @@ export function DeviceVerificationGate() {
             {/* Mark 1: Mandatory Split Thai First Name | Last Name */}
             <div className={`space-y-2 p-2.5 rounded-xl border ${
               operatorBlock.blocked
-                ? 'bg-rose-500/10 border-rose-400/45'
-                : 'bg-amber-400/[0.06] border-amber-300/25'
+                ? 'bg-rose-50/95 border-rose-400'
+                : 'bg-sky-50/90 border-sky-600/25'
             }`}>
               <div className="flex items-center justify-between gap-2 flex-nowrap">
                 <label
                   htmlFor="nkp-gate-first-name"
-                  className="text-amber-200 font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
+                  className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
                 >
-                  <User size={13} className="text-amber-300 shrink-0" />
+                  <User size={13} className="text-sky-600 shrink-0" />
                   <span>ชื่อ-สกุล ผู้ใช้งาน</span>
-                  <span className="text-rose-400 font-black text-sm leading-none">*</span>
+                  <span className="text-rose-600 font-black text-sm leading-none">*</span>
                 </label>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
                   * ใช้ชื่อภาษาไทยเท่านั้น
                 </span>
               </div>
               <div className={`flex items-stretch rounded-xl border overflow-hidden ${
                 operatorBlock.blocked
-                  ? 'bg-rose-950/40 border-rose-400 opacity-70'
+                  ? 'bg-rose-50 border-rose-400 opacity-70'
                   : localError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid
-                  ? 'bg-slate-900/90 border-rose-400'
-                  : 'bg-slate-900/90 border-amber-300/60 focus-within:border-amber-300'
+                  ? 'bg-white border-rose-500'
+                  : 'bg-white border-sky-700/35 focus-within:border-sky-700'
               }`}>
                 <input
                   ref={firstNameInputRef}
@@ -335,15 +356,17 @@ export function DeviceVerificationGate() {
                   required
                   disabled={operatorBlock.blocked || submitting}
                   value={firstNameInput}
+                  onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                   onChange={(e) => {
+                    e.target.setCustomValidity('');
                     setFirstNameInput(e.target.value);
                     if (localError) setLocalError('');
                   }}
                   placeholder="ชื่อ (ภาษาไทย) *"
                   autoComplete="given-name"
-                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none disabled:cursor-not-allowed"
+                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-[#0b2545] text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
                 />
-                <div aria-hidden="true" className="w-[1.5px] bg-amber-300/45 my-1.5 shrink-0" />
+                <div aria-hidden="true" className="w-[1.5px] bg-sky-700/25 my-1.5 shrink-0" />
                 <input
                   ref={lastNameInputRef}
                   id="nkp-gate-last-name"
@@ -351,13 +374,15 @@ export function DeviceVerificationGate() {
                   required
                   disabled={operatorBlock.blocked || submitting}
                   value={lastNameInput}
+                  onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                   onChange={(e) => {
+                    e.target.setCustomValidity('');
                     setLastNameInput(e.target.value);
                     if (localError) setLocalError('');
                   }}
                   placeholder="นามสกุล (ภาษาไทย) *"
                   autoComplete="family-name"
-                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-amber-200 text-sm leading-snug font-bold placeholder:text-slate-500 outline-none disabled:cursor-not-allowed"
+                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-[#0b2545] text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
                 />
               </div>
               {operatorBlock.blocked && (
@@ -377,24 +402,24 @@ export function DeviceVerificationGate() {
             {!isAdmin_2 && !partnerCompany && (() => {
               const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
               return (
-                <div className={`space-y-1.5 rounded-xl bg-slate-950/55 border p-2.5 ${
-                  localError && !selectedComp ? 'border-rose-400/75' : 'border-white/15'
+                <div className={`space-y-1.5 rounded-xl bg-sky-50/90 border p-2.5 ${
+                  localError && !selectedComp ? 'border-rose-500' : 'border-sky-600/25'
                 }`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label
                       htmlFor="nkp-gate-partner-company"
-                      className="inline-flex items-center gap-1.5 text-amber-200 font-extrabold text-xs m-0"
+                      className="inline-flex items-center gap-1.5 text-[#0b2545] font-extrabold text-xs m-0"
                     >
-                      <Building2 size={13} className="text-amber-300 shrink-0" />
+                      <Building2 size={13} className="text-sky-600 shrink-0" />
                       <span>บริษัทคู่ค้า ร.พ.นครพิงค์</span>
-                      <span className="text-rose-400 font-black text-sm leading-none">*</span>
+                      <span className="text-rose-600 font-black text-sm leading-none">*</span>
                     </label>
                     {selectedComp ? (
                       <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-yellow-300 to-amber-500 text-slate-950 font-mono text-[10.5px] font-black tracking-wider whitespace-nowrap shrink-0">
                         ID: {selectedComp.partnerId}
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
                         * บังคับเลือกบริษัท
                       </span>
                     )}
@@ -405,29 +430,31 @@ export function DeviceVerificationGate() {
                     required
                     disabled={operatorBlock.blocked || submitting}
                     value={selectedPartnerId}
+                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                     onChange={(e) => {
+                      e.target.setCustomValidity('');
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
-                    className={`w-full px-2.5 py-2.5 rounded-xl bg-slate-900/95 border text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
-                        ? 'border-rose-400 text-rose-200'
+                        ? 'border-rose-500 text-rose-700'
                         : selectedPartnerId
-                        ? 'border-amber-300/60 text-amber-200'
-                        : 'border-amber-300/50 text-slate-400'
+                        ? 'border-sky-700/40 text-[#0b2545]'
+                        : 'border-sky-700/35 text-slate-500'
                     }`}
                   >
                     <option value="">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
                     {PARTNER_COMPANIES.map((comp) => (
-                      <option key={comp.id} value={comp.id} className="bg-slate-900 text-white">
+                      <option key={comp.id} value={comp.id} className="bg-white text-[#0b2545]">
                         {comp.partnerId} • {comp.name}
                       </option>
                     ))}
                   </select>
                   {selectedComp && (
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[11.5px]">
-                      <span className="text-emerald-200 font-bold truncate">{selectedComp.name}</span>
-                      <code className="text-yellow-300 font-mono font-black shrink-0">
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-100/90 border border-emerald-400 text-[11.5px]">
+                      <span className="text-emerald-900 font-extrabold truncate">{selectedComp.name}</span>
+                      <code className="text-slate-950 bg-yellow-300 px-1.5 py-0.5 rounded font-mono font-black shrink-0">
                         {selectedComp.partnerId}
                       </code>
                     </div>
@@ -437,18 +464,18 @@ export function DeviceVerificationGate() {
             })()}
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-semibold inline-flex items-center gap-1 shrink-0">
-                <Clock size={12} className="text-sky-400" />
+              <span className="text-slate-600 font-bold inline-flex items-center gap-1 shrink-0">
+                <Clock size={12} className="text-sky-600" />
                 <span>วันเวลาที่เข้าใช้งาน:</span>
               </span>
-              <span className="text-slate-100 font-extrabold text-[11.5px] text-right">
+              <span className="text-slate-900 font-extrabold text-[11.5px] text-right">
                 {accessClock.thaiDateTime}
               </span>
             </div>
           </div>
 
           {(localError || deviceError) && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold text-center">
+            <div className="px-3.5 py-2.5 rounded-xl bg-rose-100 border border-rose-400 text-rose-800 text-xs font-extrabold text-center">
               {localError || deviceError}
             </div>
           )}
@@ -480,6 +507,7 @@ export function DeviceVerificationGate() {
               </>
             )}
           </button>
+          </div>
         </form>
       </div>
     </div>
