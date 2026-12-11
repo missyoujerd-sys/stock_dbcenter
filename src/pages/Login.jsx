@@ -501,14 +501,32 @@ export default function Login() {
                         position: 'relative',
                         maxWidth: '460px',
                         width: '100%',
-                        background: 'linear-gradient(155deg, rgba(11,22,42,0.98), rgba(18,38,68,0.96), rgba(10,46,38,0.96))',
-                        border: '2px solid rgba(251, 191, 36, 0.72)',
-                        boxShadow: '0 30px 70px -15px rgba(15,23,42,0.82), 0 0 40px rgba(16,185,129,0.22)',
-                        color: '#f8fafc',
+                        background: 'linear-gradient(170deg, #b8d3ec 0%, #d4e6f6 50%, #c2dfea 100%)',
+                        border: '2.5px solid #0284c7',
+                        boxShadow: '0 28px 64px -15px rgba(15,23,42,0.52), 0 0 32px rgba(14,165,233,0.25)',
+                        color: '#0b2545',
                         padding: '1.85rem 1.5rem 1.6rem',
                         textAlign: 'center',
                     }}
                 >
+                    <div
+                        aria-hidden="true"
+                        style={{
+                            position: 'absolute',
+                            inset: 0,
+                            backgroundImage: "url('/nkp-it-bg.jpg')",
+                            backgroundSize: '90% auto',
+                            backgroundPosition: 'center 48%',
+                            backgroundRepeat: 'no-repeat',
+                            mixBlendMode: 'multiply',
+                            opacity: 0.92,
+                            WebkitMaskImage: 'radial-gradient(43% 31% at 50% 48%, #000 55%, transparent 98%)',
+                            maskImage: 'radial-gradient(43% 31% at 50% 48%, #000 55%, transparent 98%)',
+                            pointerEvents: 'none',
+                            zIndex: 0,
+                        }}
+                    />
+                    <div style={{ position: 'relative', zIndex: 1 }}>
                     {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop) */}
                     <div style={{
                         position: 'relative',
@@ -551,11 +569,12 @@ export default function Login() {
                             gap: '6px',
                             padding: '5px 13px',
                             borderRadius: '999px',
-                            background: 'rgba(16,185,129,0.18)',
-                            border: '1px solid rgba(52,211,153,0.45)',
-                            color: '#6ee7b7',
+                            background: 'rgba(236,253,245,0.92)',
+                            border: '1.5px solid #10b981',
+                            color: '#065f46',
                             fontSize: '0.78rem',
                             fontWeight: 800,
+                            boxShadow: '0 2px 8px rgba(16,185,129,0.18)',
                         }}>
                             <Lock size={12} />
                             <span>{autoLoginState.statusText}</span>
@@ -580,7 +599,8 @@ export default function Login() {
                         fontWeight: 900,
                         fontSize: '1.22rem',
                         marginBottom: '0.95rem',
-                        color: '#ffffff',
+                        color: '#0b2545',
+                        textShadow: '0 1px 2px rgba(255,255,255,0.9)',
                         lineHeight: 1.35,
                         wordBreak: 'break-word',
                     }}>
@@ -591,8 +611,11 @@ export default function Login() {
 
                     {/* Accurate Detected Device Spec Table */}
                     <div style={{
-                        background: 'rgba(255,255,255,0.06)',
-                        border: '1px solid rgba(255,255,255,0.14)',
+                        background: 'rgba(255,255,255,0.78)',
+                        backdropFilter: 'blur(4px)',
+                        WebkitBackdropFilter: 'blur(4px)',
+                        border: '1.5px solid rgba(14,116,144,0.25)',
+                        boxShadow: '0 10px 28px -8px rgba(15,23,42,0.16)',
                         borderRadius: '16px',
                         padding: '13px 14px',
                         textAlign: 'left',
@@ -611,11 +634,11 @@ export default function Login() {
                             return (
                                 <div style={{
                                     textAlign: 'center',
-                                    color: '#fde68a',
-                                    fontWeight: 800,
-                                    fontSize: '0.82rem',
+                                    color: '#0b3d5c',
+                                    fontWeight: 900,
+                                    fontSize: '0.84rem',
                                     paddingBottom: '8px',
-                                    borderBottom: '1px solid rgba(255,255,255,0.12)',
+                                    borderBottom: '1.5px solid rgba(14,116,144,0.18)',
                                 }}>
                                     {activePreviewCompany
                                         ? `${activePreviewCompany.partnerId} • ${activePreviewCompany.name}`
@@ -667,8 +690,8 @@ export default function Login() {
 
                         {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for desktop) */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ระบบปฏิบัติการ:</span>
-                            <span style={{ color: '#6ee7b7', fontWeight: 800, textAlign: 'right' }}>
+                            <span style={{ color: '#475569', fontWeight: 700, flexShrink: 0 }}>ระบบปฏิบัติการ:</span>
+                            <span style={{ color: '#047857', fontWeight: 900, textAlign: 'right' }}>
                                 {autoLoginState.device?.osName || '-'}
                             </span>
                         </div>
@@ -680,14 +703,14 @@ export default function Login() {
                             gap: '7px',
                             padding: '10px 11px',
                             borderRadius: '12px',
-                            background: operatorBlock.blocked ? 'rgba(225,29,72,0.12)' : 'rgba(251,191,36,0.06)',
-                            border: operatorBlock.blocked ? '1px solid rgba(251,113,133,0.45)' : '1px solid rgba(251,191,36,0.22)',
+                            background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
+                            border: operatorBlock.blocked ? '1.5px solid #f43f5e' : '1.5px solid rgba(2,132,199,0.32)',
                         }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
                                 <label
                                     htmlFor="nkp-login-first-name"
                                     style={{
-                                        color: '#fde68a',
+                                        color: '#0b2545',
                                         fontWeight: 800,
                                         fontSize: '0.8rem',
                                         display: 'flex',
@@ -698,16 +721,16 @@ export default function Login() {
                                         flexShrink: 0,
                                     }}
                                 >
-                                    <User size={14} color="#fbbf24" style={{ flexShrink: 0 }} />
+                                    <User size={14} color="#0284c7" style={{ flexShrink: 0 }} />
                                     <span>ชื่อ-สกุล ผู้ใช้งาน</span>
-                                    <span style={{ color: '#fb7185', fontWeight: 900, fontSize: '0.95rem', lineHeight: 1 }}>*</span>
+                                    <span style={{ color: '#e11d48', fontWeight: 900, fontSize: '0.95rem', lineHeight: 1 }}>*</span>
                                 </label>
                                 <span style={{
                                     padding: '2px 8px',
                                     borderRadius: '999px',
-                                    background: 'rgba(244,63,94,0.2)',
-                                    border: '1px solid rgba(251,113,133,0.55)',
-                                    color: '#fecdd3',
+                                    background: '#ffe4e6',
+                                    border: '1px solid #fda4af',
+                                    color: '#be123c',
                                     fontSize: '0.67rem',
                                     fontWeight: 800,
                                     whiteSpace: 'nowrap',
@@ -722,10 +745,10 @@ export default function Login() {
                                 alignItems: 'stretch',
                                 borderRadius: '10px',
                                 overflow: 'hidden',
-                                background: operatorBlock.blocked ? 'rgba(127,29,29,0.35)' : 'rgba(15,23,42,0.9)',
+                                background: operatorBlock.blocked ? 'rgba(254,226,226,0.8)' : '#ffffff',
                                 border: operatorBlock.blocked || (confirmError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid)
-                                    ? '1.5px solid #fb7185'
-                                    : '1.5px solid rgba(251,191,36,0.58)',
+                                    ? '1.5px solid #e11d48'
+                                    : '1.5px solid rgba(14,116,144,0.4)',
                                 opacity: operatorBlock.blocked ? 0.65 : 1,
                             }}>
                                 <input
@@ -735,7 +758,9 @@ export default function Login() {
                                     required
                                     disabled={operatorBlock.blocked || confirmingDevice}
                                     value={firstNameInput}
+                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                                     onChange={(e) => {
+                                        e.target.setCustomValidity('');
                                         setFirstNameInput(e.target.value);
                                         if (confirmError) setConfirmError('');
                                     }}
@@ -747,7 +772,7 @@ export default function Login() {
                                         padding: '9px 10px',
                                         background: 'transparent',
                                         border: 0,
-                                        color: '#fef08a',
+                                        color: '#0b2545',
                                         fontSize: '0.88rem',
                                         lineHeight: 1.4,
                                         fontWeight: 700,
@@ -771,7 +796,9 @@ export default function Login() {
                                     required
                                     disabled={operatorBlock.blocked || confirmingDevice}
                                     value={lastNameInput}
+                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                                     onChange={(e) => {
+                                        e.target.setCustomValidity('');
                                         setLastNameInput(e.target.value);
                                         if (confirmError) setConfirmError('');
                                     }}
@@ -783,7 +810,7 @@ export default function Login() {
                                         padding: '9px 10px',
                                         background: 'transparent',
                                         border: 0,
-                                        color: '#fef08a',
+                                        color: '#0b2545',
                                         fontSize: '0.88rem',
                                         lineHeight: 1.4,
                                         fontWeight: 700,
@@ -833,16 +860,16 @@ export default function Login() {
                                     gap: '6px',
                                     padding: '10px',
                                     borderRadius: '12px',
-                                    background: 'rgba(15,23,42,0.58)',
+                                    background: 'rgba(240,249,255,0.88)',
                                     border: confirmError && !selectedComp
-                                        ? '1px solid rgba(251,113,133,0.75)'
-                                        : '1px solid rgba(255,255,255,0.14)',
+                                        ? '1.5px solid #e11d48'
+                                        : '1.5px solid rgba(2,132,199,0.32)',
                                 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                                         <label
                                             htmlFor="nkp-login-partner-company"
                                             style={{
-                                                color: '#fde68a',
+                                                color: '#0b2545',
                                                 fontWeight: 800,
                                                 fontSize: '0.78rem',
                                                 display: 'inline-flex',
@@ -851,9 +878,9 @@ export default function Login() {
                                                 margin: 0,
                                             }}
                                         >
-                                            <Building2 size={13} color="#fbbf24" />
+                                            <Building2 size={13} color="#0284c7" />
                                             <span>บริษัทคู่ค้า ร.พ.นครพิงค์</span>
-                                            <span style={{ color: '#fb7185', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1 }}>*</span>
+                                            <span style={{ color: '#e11d48', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1 }}>*</span>
                                         </label>
                                         {selectedComp ? (
                                             <span style={{
@@ -873,9 +900,9 @@ export default function Login() {
                                             <span style={{
                                                 padding: '2px 8px',
                                                 borderRadius: '999px',
-                                                background: 'rgba(244,63,94,0.18)',
-                                                border: '1px solid rgba(251,113,133,0.45)',
-                                                color: '#fecdd3',
+                                                background: '#ffe4e6',
+                                                border: '1px solid #fda4af',
+                                                color: '#be123c',
                                                 fontSize: '0.68rem',
                                                 fontWeight: 800,
                                                 whiteSpace: 'nowrap',
@@ -890,7 +917,9 @@ export default function Login() {
                                         required
                                         disabled={operatorBlock.blocked || confirmingDevice}
                                         value={selectedPartnerId}
+                                        onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
                                         onChange={(e) => {
+                                            e.target.setCustomValidity('');
                                             setSelectedPartnerId(e.target.value);
                                             if (confirmError) setConfirmError('');
                                         }}
@@ -898,22 +927,22 @@ export default function Login() {
                                             width: '100%',
                                             padding: '9px 10px',
                                             borderRadius: '10px',
-                                            background: 'rgba(15,23,42,0.92)',
+                                            background: '#ffffff',
                                             border: confirmError && !selectedComp
-                                                ? '1.5px solid #fb7185'
-                                                : '1.5px solid rgba(251,191,36,0.55)',
-                                            color: selectedPartnerId ? '#fef08a' : '#94a3b8',
+                                                ? '1.5px solid #e11d48'
+                                                : '1.5px solid rgba(14,116,144,0.4)',
+                                            color: selectedPartnerId ? '#0b2545' : '#64748b',
                                             fontSize: '0.84rem',
                                             fontWeight: 700,
                                             outline: 'none',
                                             cursor: operatorBlock.blocked ? 'not-allowed' : 'pointer',
                                         }}
                                     >
-                                        <option value="" style={{ color: '#94a3b8', background: '#0f172a' }}>
+                                        <option value="" style={{ color: '#64748b', background: '#ffffff' }}>
                                             -- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --
                                         </option>
                                         {PARTNER_COMPANIES.map((comp) => (
-                                            <option key={comp.id} value={comp.id} style={{ color: '#ffffff', background: '#0f172a' }}>
+                                            <option key={comp.id} value={comp.id} style={{ color: '#0b2545', background: '#ffffff' }}>
                                                 {comp.partnerId} • {comp.name}
                                             </option>
                                         ))}
@@ -926,14 +955,14 @@ export default function Login() {
                                             gap: '8px',
                                             padding: '5px 9px',
                                             borderRadius: '8px',
-                                            background: 'rgba(16,185,129,0.14)',
-                                            border: '1px solid rgba(52,211,153,0.4)',
+                                            background: 'rgba(209,250,229,0.9)',
+                                            border: '1px solid #34d399',
                                             fontSize: '0.73rem',
                                         }}>
-                                            <span style={{ color: '#a7f3d0', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            <span style={{ color: '#065f46', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                 {selectedComp.name}
                                             </span>
-                                            <code style={{ color: '#fde047', fontWeight: 900, flexShrink: 0 }}>
+                                            <code style={{ color: '#0b2545', background: '#fde047', padding: '1px 6px', borderRadius: '5px', fontWeight: 900, flexShrink: 0 }}>
                                                 {selectedComp.partnerId}
                                             </code>
                                         </div>
@@ -943,10 +972,10 @@ export default function Login() {
                         })()}
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ color: '#94a3b8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
-                                <Clock size={12} color="#38bdf8" /> วันเวลาที่เข้าใช้งาน:
+                            <span style={{ color: '#475569', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                <Clock size={12} color="#0284c7" /> วันเวลาที่เข้าใช้งาน:
                             </span>
-                            <span style={{ color: '#e2e8f0', fontWeight: 800, textAlign: 'right', fontSize: '0.76rem' }}>
+                            <span style={{ color: '#0f172a', fontWeight: 800, textAlign: 'right', fontSize: '0.76rem' }}>
                                 {accessClock.thaiDateTime}
                             </span>
                         </div>
@@ -957,11 +986,11 @@ export default function Login() {
                             marginBottom: '0.8rem',
                             padding: '8px 12px',
                             borderRadius: '10px',
-                            background: 'rgba(244,63,94,0.18)',
-                            border: '1px solid rgba(251,113,133,0.5)',
-                            color: '#fecdd3',
+                            background: '#ffe4e6',
+                            border: '1.5px solid #fb7185',
+                            color: '#be123c',
                             fontSize: '0.76rem',
-                            fontWeight: 700,
+                            fontWeight: 800,
                         }}>
                             {confirmError}
                         </div>
@@ -1012,6 +1041,7 @@ export default function Login() {
                             </>
                         )}
                     </button>
+                    </div>
                 </div>
             ) : (
             <div className="login-card overflow-hidden" style={{ position: 'relative', maxWidth: '470px', padding: '1.85rem 1.85rem 1.75rem' }}>
