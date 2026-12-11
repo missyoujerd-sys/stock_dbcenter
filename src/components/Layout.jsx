@@ -523,21 +523,6 @@ export default function Layout({ children }) {
                 </div>
               </div>
             )}
-            <PartnerSwitcherMenu
-              partnerCompany={partnerCompany}
-              onSelectCompany={selectPartnerCompany}
-              onOpenFullModal={() => {
-                setIsMobileMenuOpen(false);
-                setShowPartnerPicker(true);
-              }}
-              onOpenDevices={() => {
-                setIsMobileMenuOpen(false);
-                setShowTrustedDevices(true);
-              }}
-              fullWidth={!isSidebarCollapsed}
-              iconOnly={isSidebarCollapsed}
-              hideTriggerEmblem={!isSidebarCollapsed}
-            />
           </div>
         )}
 
@@ -736,25 +721,13 @@ export default function Layout({ children }) {
             )}
             {isAdmin_2 && <HospitalDeviceNotifications />}
             <ThemeToggle />
-            {!isAdmin_2 && currentUser && partnerCompany ? (
-              <PartnerSwitcherMenu
-                partnerCompany={partnerCompany}
-                onSelectCompany={selectPartnerCompany}
-                onOpenFullModal={() => setShowPartnerPicker(true)}
-                onOpenDevices={() => setShowTrustedDevices(true)}
-                onOpenDrawer={() => setIsMobileMenuOpen(true)}
-                onLogout={handleLogout}
-                compactMobileLabel
-              />
-            ) : (
-              <button 
-                onClick={() => setIsMobileMenuOpen(true)}
-                className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
-                aria-label="เปิดเมนู"
-              >
-                <Menu size={22} />
-              </button>
-            )}
+            <button 
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              aria-label="เปิดเมนู"
+            >
+              <Menu size={22} />
+            </button>
           </div>
         </header>
 
