@@ -210,7 +210,7 @@ export function validateThaiOperatorName(rawName = '') {
   if (!/^[\u0E01-\u0E4E ]+$/.test(normalized)) {
     return {
       valid: false,
-      reason: 'ชื่อผู้ใช้งานต้องเป็นภาษาไทยเท่านั้น (ห้ามภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์)',
+      reason: 'ชื่อผู้ใช้งานต้องใช้ชื่อภาษาไทยเท่านั้น (ห้ามภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์)',
       isGibberish: true,
     };
   }

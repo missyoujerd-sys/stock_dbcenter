@@ -85,6 +85,8 @@ export default function Login() {
     // Thai Keyboard Detection States
     const [showThaiWarning, setShowThaiWarning] = useState(false);
     const warningTimeoutRef = useRef(null);
+    const [showRetryQrNotice, setShowRetryQrNotice] = useState(false);
+    const retryNoticeTimeoutRef = useRef(null);
 
     const thaiCharMap = {
         'ๅ': '1', '/': '2', '-': '3', 'ภ': '4', 'ถ': '5', 'ุ': '6', 'ึ': '7', 'ค': '8', 'ต': '9', 'จ': '0', 'ข': '-', 'ช': '=',
@@ -212,7 +214,7 @@ export default function Login() {
         if (!currentUser || deviceLoading || autoLoginState.active || showPartnerModal) return;
         const hasQrQuery = Boolean(searchParams.get('qr')) || searchParams.get('auto') === '1';
         if (hasQrQuery) return;
-        if (isDeviceVerified || !autoLoginStartedRef.current) {
+        if (isDeviceVerified) {
             navigate(isAdmin_2 ? '/' : '/job-search', { replace: true });
         }
     }, [currentUser, deviceLoading, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
@@ -398,10 +400,6 @@ export default function Login() {
         const cleanBrand = isMobileOrTablet
             ? (dev?.deviceBrandAuto ? dev?.deviceBrand : (mobileBrandInput || dev?.deviceBrand || '').trim())
             : (dev?.deviceBrand || '');
-        if (isMobileOrTablet && !cleanBrand) {
-            setConfirmError('กรุณาเลือกยี่ห้อโทรศัพท์ก่อนยืนยันเข้าสู่ระบบ');
-            return;
-        }
 
         const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
         if (!nameCheck.valid) {
@@ -527,72 +525,33 @@ export default function Login() {
                         }}
                     />
                     <div style={{ position: 'relative', zIndex: 1 }}>
-                    {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop) */}
-                    <div style={{
-                        position: 'relative',
-                        width: '150px',
-                        height: '150px',
-                        margin: '0 auto 1.1rem',
-                        borderRadius: '28px',
-                        background: 'linear-gradient(155deg, #ffffff 0%, #f0f9ff 58%, #ecfdf5 100%)',
-                        padding: '10px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxShadow: '0 0 36px rgba(56,189,248,0.28), 0 18px 36px rgba(0,0,0,0.55), inset 0 2px 6px rgba(255,255,255,0.95)',
-                        border: '2.5px solid #fbbf24',
-                    }}>
-                        <img
-                            src="/โลโก้ ร.พ.png"
-                            alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
-                            style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'contain',
-                                filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.14))',
-                            }}
-                        />
-                    </div>
-
-                    {/* Prominent Status Pill + Verified Checkmark Badge (Centered) */}
-                    <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        marginBottom: '0.6rem',
-                        flexWrap: 'wrap',
-                    }}>
+                    {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop + Rotating Orange Rim) */}
+                    <div className="logo-orange-ring-wrap">
+                        <span className="logo-orange-ring-spinner" aria-hidden="true" />
                         <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '5px 13px',
-                            borderRadius: '999px',
-                            background: 'rgba(236,253,245,0.92)',
-                            border: '1.5px solid #10b981',
-                            color: '#065f46',
-                            fontSize: '0.78rem',
-                            fontWeight: 800,
-                            boxShadow: '0 2px 8px rgba(16,185,129,0.18)',
-                        }}>
-                            <Lock size={12} />
-                            <span>{autoLoginState.statusText}</span>
-                        </div>
-                        <span style={{
-                            width: '28px',
-                            height: '28px',
-                            borderRadius: '999px',
-                            background: 'linear-gradient(135deg, #10b981, #059669)',
-                            border: '2px solid #fef08a',
-                            display: 'inline-flex',
+                            position: 'relative',
+                            zIndex: 1,
+                            width: '100%',
+                            height: '100%',
+                            borderRadius: '25px',
+                            background: 'linear-gradient(155deg, #ffffff 0%, #f0f9ff 58%, #ecfdf5 100%)',
+                            padding: '10px 12px',
+                            display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            boxShadow: '0 4px 12px rgba(16,185,129,0.45)',
-                            flexShrink: 0,
+                            boxShadow: 'inset 0 2px 6px rgba(255,255,255,0.95)',
                         }}>
-                            <CheckCircle2 size={15} color="#ffffff" />
-                        </span>
+                            <img
+                                src="/โลโก้ ร.พ.png"
+                                alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
+                                style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: 'contain',
+                                    filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.14))',
+                                }}
+                            />
+                        </div>
                     </div>
 
                     <h4 style={{
@@ -605,7 +564,7 @@ export default function Login() {
                         wordBreak: 'break-word',
                     }}>
                         {autoLoginState.device?.deviceType !== 'desktop'
-                            ? (mobileBrandInput || autoLoginState.device?.deviceBrand || autoLoginState.device?.osName || 'โทรศัพท์มือถือ')
+                            ? (`${firstNameInput} ${lastNameInput}`.trim() || autoLoginState.device?.userName || 'ผู้ใช้งานระบบ')
                             : (autoLoginState.device?.accurateDeviceName || autoLoginState.device?.deviceModel || 'กำลังตรวจสอบอุปกรณ์...')}
                     </h4>
 
@@ -647,47 +606,6 @@ export default function Login() {
                             );
                         })()}
 
-                        {/* Mobile/Tablet Brand/Model (hidden on Desktop PC) */}
-                        {autoLoginState.device?.deviceType !== 'desktop' && (!autoLoginState.device?.deviceBrandAuto ? (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <label htmlFor="nkp-login-mobile-brand" style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0, margin: 0 }}>
-                                    ยี่ห้อ / รุ่นเครื่อง <span style={{ color: '#fb7185', fontWeight: 900 }}>*</span>:
-                                </label>
-                                <select
-                                    id="nkp-login-mobile-brand"
-                                    value={mobileBrandInput}
-                                    onChange={(e) => {
-                                        setMobileBrandInput(e.target.value);
-                                        if (confirmError) setConfirmError('');
-                                    }}
-                                    style={{
-                                        maxWidth: '175px',
-                                        padding: '4px 8px',
-                                        borderRadius: '8px',
-                                        background: 'rgba(15,23,42,0.9)',
-                                        border: '1px solid rgba(251,191,36,0.55)',
-                                        color: '#ffffff',
-                                        fontSize: '0.78rem',
-                                        fontWeight: 800,
-                                        outline: 'none',
-                                        cursor: 'pointer',
-                                    }}
-                                >
-                                    <option value="">-- เลือกยี่ห้อมือถือ --</option>
-                                    {MOBILE_PHONE_BRANDS.map((brand) => (
-                                        <option key={brand} value={brand}>{brand}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        ) : (
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ color: '#94a3b8', fontWeight: 600, flexShrink: 0 }}>ยี่ห้อ / รุ่นเครื่อง:</span>
-                                <span style={{ color: '#ffffff', fontWeight: 800, textAlign: 'right' }}>
-                                    {mobileBrandInput || autoLoginState.device?.deviceBrand || '-'}
-                                </span>
-                            </div>
-                        ))}
-
                         {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for desktop) */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <span style={{ color: '#475569', fontWeight: 700, flexShrink: 0 }}>ระบบปฏิบัติการ:</span>
@@ -706,7 +624,7 @@ export default function Login() {
                             background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
                             border: operatorBlock.blocked ? '1.5px solid #f43f5e' : '1.5px solid rgba(2,132,199,0.32)',
                         }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                 <label
                                     htmlFor="nkp-login-first-name"
                                     style={{
@@ -731,12 +649,12 @@ export default function Login() {
                                     background: '#ffe4e6',
                                     border: '1px solid #fda4af',
                                     color: '#be123c',
-                                    fontSize: '0.67rem',
+                                    fontSize: '0.62rem',
                                     fontWeight: 800,
                                     whiteSpace: 'nowrap',
                                     flexShrink: 0,
                                 }}>
-                                    * ภาษาไทยเท่านั้น
+                                    * โปรดใช้ชื่อภาษาไทยเท่านั้น
                                 </span>
                             </div>
 
@@ -764,16 +682,16 @@ export default function Login() {
                                         setFirstNameInput(e.target.value);
                                         if (confirmError) setConfirmError('');
                                     }}
-                                    placeholder="ชื่อ (ภาษาไทย) *"
+                                    placeholder="ชื่อ (ไทย) *"
                                     autoComplete="given-name"
                                     style={{
                                         flex: 1,
                                         minWidth: 0,
-                                        padding: '9px 10px',
+                                        padding: '10px 7px',
                                         background: 'transparent',
                                         border: 0,
                                         color: '#0b2545',
-                                        fontSize: '0.88rem',
+                                        fontSize: 'clamp(13px, 3.5vw, 15px)',
                                         lineHeight: 1.4,
                                         fontWeight: 700,
                                         outline: 'none',
@@ -802,16 +720,16 @@ export default function Login() {
                                         setLastNameInput(e.target.value);
                                         if (confirmError) setConfirmError('');
                                     }}
-                                    placeholder="นามสกุล (ภาษาไทย) *"
+                                    placeholder="นามสกุล (ไทย) *"
                                     autoComplete="family-name"
                                     style={{
                                         flex: 1,
                                         minWidth: 0,
-                                        padding: '9px 10px',
+                                        padding: '10px 7px',
                                         background: 'transparent',
                                         border: 0,
                                         color: '#0b2545',
-                                        fontSize: '0.88rem',
+                                        fontSize: 'clamp(13px, 3.5vw, 15px)',
                                         lineHeight: 1.4,
                                         fontWeight: 700,
                                         outline: 'none',
@@ -898,16 +816,16 @@ export default function Login() {
                                             </span>
                                         ) : (
                                             <span style={{
-                                                padding: '2px 8px',
+                                                padding: '2px 7px',
                                                 borderRadius: '999px',
                                                 background: '#ffe4e6',
                                                 border: '1px solid #fda4af',
                                                 color: '#be123c',
-                                                fontSize: '0.68rem',
+                                                fontSize: '0.62rem',
                                                 fontWeight: 800,
                                                 whiteSpace: 'nowrap',
                                             }}>
-                                                * บังคับเลือกบริษัท
+                                                * โปรดเลือกบริษัทคู่ค้า
                                             </span>
                                         )}
                                     </div>
@@ -932,10 +850,11 @@ export default function Login() {
                                                 ? '1.5px solid #e11d48'
                                                 : '1.5px solid rgba(14,116,144,0.4)',
                                             color: selectedPartnerId ? '#0b2545' : '#64748b',
-                                            fontSize: '0.84rem',
+                                            fontSize: '15px',
                                             fontWeight: 700,
                                             outline: 'none',
                                             cursor: operatorBlock.blocked ? 'not-allowed' : 'pointer',
+                                            textOverflow: 'ellipsis',
                                         }}
                                     >
                                         <option value="" style={{ color: '#64748b', background: '#ffffff' }}>
@@ -1041,88 +960,81 @@ export default function Login() {
                             </>
                         )}
                     </button>
+                    <div className="back-qr-orange-ring-wrap">
+                        <span className="back-qr-orange-ring-spinner" aria-hidden="true" />
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setConfirmError('');
+                                setAutoLoginState((prev) => ({ ...prev, active: false }));
+                                setShowRetryQrNotice(true);
+                                if (retryNoticeTimeoutRef.current) {
+                                    clearTimeout(retryNoticeTimeoutRef.current);
+                                }
+                                retryNoticeTimeoutRef.current = setTimeout(() => {
+                                    setShowRetryQrNotice(false);
+                                }, 4000);
+                            }}
+                            style={{
+                                position: 'relative',
+                                zIndex: 1,
+                                width: '100%',
+                                padding: '9px 12px',
+                                borderRadius: '11px',
+                                background: 'rgba(255,255,255,0.94)',
+                                border: 0,
+                                color: '#0b3d5c',
+                                fontSize: '0.84rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '8px',
+                            }}
+                        >
+                            <span>← กลับหน้า QR Login โรงพยาบาล</span>
+                            <FaQrcode size={15} style={{ flexShrink: 0 }} />
+                        </button>
+                    </div>
                     </div>
                 </div>
             ) : (
-            <div className="login-card overflow-hidden" style={{ position: 'relative', maxWidth: '470px', padding: '1.85rem 1.85rem 1.75rem' }}>
-                {/* Beautiful Thai Warning Toast */}
-                <div style={{
-                    position: 'absolute',
-                    top: showThaiWarning ? '20px' : '-80px',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    background: 'rgba(255, 255, 255, 0.95)',
-                    backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(239, 68, 68, 0.3)',
-                    padding: '12px 24px',
-                    borderRadius: '50px',
-                    boxShadow: '0 10px 25px -5px rgba(239, 68, 68, 0.3), 0 8px 10px -6px rgba(239, 68, 68, 0.1)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    zIndex: 100,
-                    transition: 'all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55)',
-                    opacity: showThaiWarning ? 1 : 0,
-                    pointerEvents: 'none',
-                    width: 'max-content'
-                }}>
-                    <div style={{
-                        width: '28px',
-                        height: '28px',
-                        background: '#f34009ff',
-                        borderRadius: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'white',
-                        fontSize: '20px',
-                        flexShrink: 0
-                    }}>
-                        <FaExclamation />
-                    </div>
-                    <div>
-                        <div style={{ color: '#1e293b', fontWeight: '800', fontSize: '1.2rem', fontFamily: 'Prompt, sans-serif' }}>
-                            ยังไม่ได้เปลี่ยนภาษา
-                        </div>
-                        <div style={{ color: '#64748b', fontSize: '0.9rem', fontFamily: 'Prompt, sans-serif' }}>
-                            เปลี่ยนภาษาอังกฤษให้แล้ว
-                        </div>
-                    </div>
-                </div>
-
+            <div
+                className="login-card overflow-hidden"
+                style={{
+                    position: 'relative',
+                    maxWidth: '470px',
+                    padding: '1.85rem 1.85rem 1.75rem',
+                    border: '2.5px solid #0ea5e9',
+                    boxShadow: '0 26px 60px -12px rgba(2, 132, 199, 0.35), 0 0 28px rgba(56, 189, 248, 0.38), inset 0 1px 2px rgba(255, 255, 255, 0.95)',
+                }}
+            >
                 {/* 2. Large Luxury QR Code Showcase at Top (Primary Entry for Partner Companies) */}
-                <div
-                    onClick={handleOpenQrPartnerLogin}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && handleOpenQrPartnerLogin()}
-                    style={{
-                        position: 'relative',
-                        marginTop: '0.15rem',
-                        padding: '24px 20px 22px',
-                        borderRadius: '28px',
-                        background: 'linear-gradient(155deg, #07162e 0%, #0e2e5c 52%, #0a362a 100%)',
-                        border: '2px solid rgba(251, 191, 36, 0.65)',
-                        boxShadow: '0 24px 50px -12px rgba(7, 22, 46, 0.65), 0 0 32px rgba(251, 191, 36, 0.14), inset 0 1px 0 rgba(255,255,255,0.2)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '16px',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        overflow: 'hidden',
-                        transition: 'transform 0.25s ease, box-shadow 0.25s ease',
-                    }}
-                    onMouseOver={(e) => {
-                        e.currentTarget.style.transform = 'translateY(-3px)';
-                        e.currentTarget.style.boxShadow = '0 28px 56px -12px rgba(7, 22, 46, 0.75), 0 0 28px rgba(251,191,36,0.32)';
-                    }}
-                    onMouseOut={(e) => {
-                        e.currentTarget.style.transform = 'translateY(0)';
-                        e.currentTarget.style.boxShadow = '0 24px 50px -12px rgba(7, 22, 46, 0.65), 0 0 32px rgba(251, 191, 36, 0.14), inset 0 1px 0 rgba(255,255,255,0.2)';
-                    }}
-                >
+                <div className="qr-orange-ring-wrap">
+                    <span className="qr-orange-ring-spinner" aria-hidden="true" />
+                    <div
+                        onClick={handleOpenQrPartnerLogin}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === 'Enter' && handleOpenQrPartnerLogin()}
+                        style={{
+                            position: 'relative',
+                            zIndex: 1,
+                            padding: '18px 14px 16px',
+                            borderRadius: '25px',
+                            background: 'linear-gradient(155deg, #07162e 0%, #0e2e5c 52%, #0a362a 100%)',
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '16px',
+                            cursor: 'pointer',
+                            textAlign: 'center',
+                            overflow: 'hidden',
+                        }}
+                    >
                     {/* Subtle Corner Gold Accents */}
                     <div style={{ position: 'absolute', top: 12, left: 12, width: 16, height: 16, borderTop: '2px solid rgba(253,230,138,0.65)', borderLeft: '2px solid rgba(253,230,138,0.65)', borderTopLeftRadius: 6 }} />
                     <div style={{ position: 'absolute', top: 12, right: 12, width: 16, height: 16, borderTop: '2px solid rgba(253,230,138,0.65)', borderRight: '2px solid rgba(253,230,138,0.65)', borderTopRightRadius: 6 }} />
@@ -1153,7 +1065,7 @@ export default function Login() {
                     {/* Large Crystal QR Code Frame */}
                     <div style={{
                         position: 'relative',
-                        width: 'min(244px, 100%)',
+                        width: 'min(220px, 64vw)',
                         aspectRatio: '1 / 1',
                         borderRadius: '24px',
                         background: '#ffffff',
@@ -1191,6 +1103,57 @@ export default function Login() {
                         ) : (
                             <FaQrcode size={64} color="#0b2545" />
                         )}
+
+                        {showRetryQrNotice && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                style={{
+                                    position: 'absolute',
+                                    top: '50%',
+                                    left: '50%',
+                                    transform: 'translate(-50%, -50%)',
+                                    width: 'calc(100% - 18px)',
+                                    maxWidth: '210px',
+                                    padding: '11px 14px',
+                                    borderRadius: '16px',
+                                    background: 'rgba(255, 255, 255, 0.96)',
+                                    backdropFilter: 'blur(8px)',
+                                    border: '2px solid #f97316',
+                                    boxShadow: '0 14px 32px rgba(15, 23, 42, 0.35)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '8px',
+                                    zIndex: 20,
+                                    pointerEvents: 'none',
+                                }}
+                            >
+                                <span style={{
+                                    width: '24px',
+                                    height: '24px',
+                                    borderRadius: '999px',
+                                    background: '#f34009',
+                                    color: '#ffffff',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: '13px',
+                                    flexShrink: 0,
+                                }}>
+                                    <FaExclamation />
+                                </span>
+                                <span style={{
+                                    color: '#0b2545',
+                                    fontWeight: 900,
+                                    fontSize: '0.92rem',
+                                    lineHeight: 1.25,
+                                    whiteSpace: 'nowrap',
+                                }}>
+                                    กรุณาลองใหม่อีกครั้ง
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     {/* Prominent Label Below QR */}
@@ -1200,13 +1163,14 @@ export default function Login() {
                         background: 'linear-gradient(135deg, rgba(251,191,36,0.2), rgba(245,158,11,0.12))',
                         border: '1.5px solid rgba(251, 191, 36, 0.55)',
                         color: '#fde68a',
-                        fontSize: '1.02rem',
+                        fontSize: 'clamp(0.86rem, 3.6vw, 1.02rem)',
                         fontWeight: 800,
                         letterSpacing: '0.02em',
                         lineHeight: 1.35,
                         boxShadow: '0 4px 14px rgba(0,0,0,0.2)',
                     }}>
                         สำหรับบริษัทคู่ค้า ร.พ.นครพิงค์
+                    </div>
                     </div>
                 </div>
 
@@ -1216,29 +1180,37 @@ export default function Login() {
 
                 {/* 1. Hidden Collapsible Staff Login Menu at Bottom */}
                 <div style={{ marginTop: '1rem', borderTop: '1px dashed rgba(148, 163, 184, 0.35)', paddingTop: '0.9rem' }}>
-                    <button
-                        type="button"
-                        onClick={() => setShowStaffLogin((v) => !v)}
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px',
-                            padding: '7px 16px',
-                            borderRadius: '999px',
-                            background: showStaffLogin ? '#0f172a' : 'rgba(15, 23, 42, 0.06)',
-                            color: showStaffLogin ? '#fde68a' : '#475569',
-                            border: showStaffLogin ? '1px solid rgba(251, 191, 36, 0.4)' : '1px solid rgba(148, 163, 184, 0.35)',
-                            fontSize: '0.8rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                        }}
-                    >
-                        <FaUserShield size={13} />
-                        <span>สำหรับเจ้าหน้าที่</span>
-                        {showStaffLogin ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
-                    </button>
+                    <div className="staff-orange-ring-wrap">
+                        <span className="staff-orange-ring-spinner" aria-hidden="true" />
+                        <button
+                            type="button"
+                            onClick={() => setShowStaffLogin((v) => !v)}
+                            style={{
+                                position: 'relative',
+                                zIndex: 1,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '8px',
+                                padding: '8px 18px',
+                                borderRadius: '999px',
+                                background: showStaffLogin
+                                    ? 'linear-gradient(135deg, #0f172a, #1e293b)'
+                                    : 'linear-gradient(135deg, #ffffff, #fff7ed)',
+                                color: showStaffLogin ? '#fde68a' : '#9a3412',
+                                border: 0,
+                                fontSize: '0.82rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease',
+                                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.85)',
+                            }}
+                        >
+                            <FaUserShield size={13} style={{ color: showStaffLogin ? '#fb923c' : '#ea580c' }} />
+                            <span>สำหรับเจ้าหน้าที่</span>
+                            {showStaffLogin ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
+                        </button>
+                    </div>
 
                     {showStaffLogin && (
                         <div style={{

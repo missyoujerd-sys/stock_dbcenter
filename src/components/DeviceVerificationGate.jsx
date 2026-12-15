@@ -136,7 +136,7 @@ export function DeviceVerificationGate() {
   const isDesktop = accurateInfo?.deviceType === 'desktop';
   const isMobileOrTablet = !isDesktop;
   const lockedDeviceName = isMobileOrTablet
-    ? (mobileBrandInput || accurateInfo?.deviceBrand || accurateInfo?.osName || 'โทรศัพท์มือถือ')
+    ? (`${firstNameInput} ${lastNameInput}`.trim() || accurateInfo?.userName || 'ผู้ใช้งานระบบ')
     : (accurateInfo?.accurateDeviceName || deviceInfo.friendlyName);
 
   const handleTrustDevice = async (e) => {
@@ -152,10 +152,6 @@ export function DeviceVerificationGate() {
     const cleanBrand = isMobileOrTablet
       ? (accurateInfo?.deviceBrandAuto ? accurateInfo?.deviceBrand : (mobileBrandInput || accurateInfo?.deviceBrand || '').trim())
       : (accurateInfo?.deviceBrand || '');
-    if (isMobileOrTablet && !cleanBrand) {
-      setLocalError('กรุณาเลือกยี่ห้อโทรศัพท์ก่อนยืนยันเข้าสู่ระบบ');
-      return;
-    }
 
     const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
     if (!nameCheck.valid) {
@@ -245,24 +241,17 @@ export function DeviceVerificationGate() {
             }}
           />
           <div className="relative z-10 space-y-4">
-          {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop) */}
+          {/* Prominent Nakornping Hospital Logo Seal (Unclipped, High-Contrast Ice-White Backdrop + Rotating Orange Rim) */}
           <div className="flex flex-col items-center">
-            <div className="relative w-36 h-36 sm:w-40 sm:h-40 rounded-[28px] bg-gradient-to-br from-white via-sky-50 to-emerald-50 p-2.5 sm:p-3 border-[2.5px] border-amber-400 shadow-[0_0_36px_rgba(56,189,248,0.28),0_18px_36px_rgba(0,0,0,0.55)] flex items-center justify-center mb-3.5">
-              <img
-                src="/โลโก้ ร.พ.png"
-                alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
-                className="w-full h-full object-contain drop-shadow-xs"
-              />
-            </div>
-
-            <div className="flex items-center justify-center gap-2 mb-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/95 border border-emerald-500 text-emerald-800 text-[11px] font-extrabold shadow-xs">
-                <Lock size={11} />
-                <span>เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login</span>
+            <div className="logo-orange-ring-wrap">
+              <span className="logo-orange-ring-spinner" aria-hidden="true" />
+              <div className="relative z-10 w-full h-full rounded-[25px] bg-gradient-to-br from-white via-sky-50 to-emerald-50 p-2 sm:p-3 flex items-center justify-center shadow-[inset_0_2px_6px_rgba(255,255,255,0.95)]">
+                <img
+                  src="/โลโก้ ร.พ.png"
+                  alt="ตราโรงพยาบาลนครพิงค์ กระทรวงสาธารณสุข"
+                  className="w-full h-full object-contain drop-shadow-xs"
+                />
               </div>
-              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 border-2 border-amber-200 flex items-center justify-center shadow-[0_4px_12px_rgba(16,185,129,0.5)] shrink-0">
-                <CheckCircle2 size={14} className="text-white" />
-              </span>
             </div>
 
             <h3 className="text-lg font-black text-[#0b2545] m-0 leading-snug break-words drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]">
@@ -285,36 +274,6 @@ export function DeviceVerificationGate() {
                 </div>
               );
             })()}
-            {/* Mobile/Tablet Brand/Model (hidden on Desktop PC) */}
-            {!isDesktop && (!accurateInfo?.deviceBrandAuto ? (
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="nkp-gate-mobile-brand" className="text-slate-400 font-semibold shrink-0 m-0">
-                  ยี่ห้อ / รุ่นเครื่อง <span className="text-rose-400 font-black">*</span>:
-                </label>
-                <select
-                  id="nkp-gate-mobile-brand"
-                  value={mobileBrandInput}
-                  onChange={(e) => {
-                    setMobileBrandInput(e.target.value);
-                    if (localError) setLocalError('');
-                  }}
-                  className="max-w-[175px] px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-300/55 text-white text-xs font-extrabold outline-none cursor-pointer"
-                >
-                  <option value="">-- เลือกยี่ห้อมือถือ --</option>
-                  {MOBILE_PHONE_BRANDS.map((brand) => (
-                    <option key={brand} value={brand}>{brand}</option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 font-semibold shrink-0">ยี่ห้อ / รุ่นเครื่อง:</span>
-                <span className="text-white font-extrabold truncate text-right">
-                  {detecting ? 'กำลังตรวจสอบ...' : lockedDeviceName}
-                </span>
-              </div>
-            ))}
-
             {/* Mark 2: Operating System (iOS / Android for mobile, Windows/macOS for PC) */}
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-600 font-bold shrink-0">ระบบปฏิบัติการ:</span>
@@ -329,7 +288,7 @@ export function DeviceVerificationGate() {
                 ? 'bg-rose-50/95 border-rose-400'
                 : 'bg-sky-50/90 border-sky-600/25'
             }`}>
-              <div className="flex items-center justify-between gap-2 flex-nowrap">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <label
                   htmlFor="nkp-gate-first-name"
                   className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
@@ -339,7 +298,7 @@ export function DeviceVerificationGate() {
                   <span className="text-rose-600 font-black text-sm leading-none">*</span>
                 </label>
                 <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                  * ใช้ชื่อภาษาไทยเท่านั้น
+                  * โปรดใช้ชื่อภาษาไทยเท่านั้น
                 </span>
               </div>
               <div className={`flex items-stretch rounded-xl border overflow-hidden ${
@@ -362,9 +321,9 @@ export function DeviceVerificationGate() {
                     setFirstNameInput(e.target.value);
                     if (localError) setLocalError('');
                   }}
-                  placeholder="ชื่อ (ภาษาไทย) *"
+                  placeholder="ชื่อ (ไทย) *"
                   autoComplete="given-name"
-                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-[#0b2545] text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
+                  className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
                 />
                 <div aria-hidden="true" className="w-[1.5px] bg-sky-700/25 my-1.5 shrink-0" />
                 <input
@@ -380,9 +339,9 @@ export function DeviceVerificationGate() {
                     setLastNameInput(e.target.value);
                     if (localError) setLocalError('');
                   }}
-                  placeholder="นามสกุล (ภาษาไทย) *"
+                  placeholder="นามสกุล (ไทย) *"
                   autoComplete="family-name"
-                  className="flex-1 min-w-0 px-2.5 py-2.5 bg-transparent border-0 text-[#0b2545] text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
+                  className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
                 />
               </div>
               {operatorBlock.blocked && (
@@ -420,7 +379,7 @@ export function DeviceVerificationGate() {
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                        * บังคับเลือกบริษัท
+                        * โปรดเลือกบริษัทคู่ค้า
                       </span>
                     )}
                   </div>
@@ -436,7 +395,7 @@ export function DeviceVerificationGate() {
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
-                    className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-[15px] sm:text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
                         ? 'border-rose-500 text-rose-700'
                         : selectedPartnerId
