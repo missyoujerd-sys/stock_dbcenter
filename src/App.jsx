@@ -36,10 +36,12 @@ function DeviceCheckSpinner() {
 }
 
 function PrivateRoute({ children }) {
-  const { currentUser, isDeviceVerified, deviceLoading } = useAuth();
+  const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
   if (deviceLoading) return <DeviceCheckSpinner />;
-  if (!isDeviceVerified) return <DeviceVerificationGate />;
+  if (!isDeviceVerified) {
+    return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
+  }
   return <Layout>{children}</Layout>;
 }
 
@@ -47,7 +49,9 @@ function AdminRoute({ children }) {
   const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
   if (deviceLoading) return <DeviceCheckSpinner />;
-  if (!isDeviceVerified) return <DeviceVerificationGate />;
+  if (!isDeviceVerified) {
+    return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
+  }
   if (!isAdmin_2) return <Navigate to="/job-search" replace />;
   return <Layout>{children}</Layout>;
 }
