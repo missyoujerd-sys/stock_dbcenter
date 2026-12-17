@@ -555,6 +555,15 @@ function parseDeviceSpecs(userAgent = '', platform = '', hints = null, localOs =
       deviceBrandAuto = true;
       deviceModel = localOs.arch ? `${localOs.osName} PC (${localOs.arch})` : `${localOs.osName} PC`;
     }
+
+    // High-accuracy hardware from Local Agent WMI (e.g. "Dell OptiPlex 7090", "ASUS H110M-K (Custom PC)")
+    const hwBrand = String(localOs.manufacturer || '').trim();
+    const hwModel = String(localOs.model || '').trim();
+    if (hwBrand || hwModel) {
+      deviceBrand = hwBrand || deviceBrand;
+      deviceBrandAuto = true;
+      deviceModel = hwModel || deviceModel;
+    }
   }
 
   // 1. High-entropy Client Hints (Chrome/Edge on Windows/Android/macOS)
@@ -1059,6 +1068,13 @@ export async function detectAccurateDeviceInfo() {
     ipAddressAuto: Boolean(detectedIpAddress),
     hostname: localOs?.hostname || '',
     domain: localOs?.domain || '',
+    hardwareName: localOs?.hardwareName || '',
+    manufacturer: localOs?.manufacturer || '',
+    model: localOs?.model || '',
+    serialNumber: localOs?.serialNumber || '',
+    cpu: localOs?.cpu || '',
+    ramGB: localOs?.ramGB || 0,
+    osFull: localOs?.osFull || '',
     friendlyName: resolvedAccurateName,
     lastLogin: new Date().toISOString(),
   };
