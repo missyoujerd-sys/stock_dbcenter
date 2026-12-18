@@ -37,7 +37,12 @@ import HospitalDeviceNotifications from "./HospitalDeviceNotifications";
 
 
 export default function Layout({ children }) {
-  const { currentUser, isAdmin, isAdmin_2, partnerCompany, selectPartnerCompany, logout } = useAuth();
+  const { currentUser, isAdmin, isAdmin_2, deviceInfo, partnerCompany, selectPartnerCompany, logout } = useAuth();
+  const displayUserName =
+    (deviceInfo?.userName || '').trim() ||
+    currentUser?.displayName ||
+    currentUser?.email?.split('@')[0] ||
+    '';
   const [showPartnerPicker, setShowPartnerPicker] = React.useState(false);
   const [showTrustedDevices, setShowTrustedDevices] = React.useState(false);
   const navigate = useNavigate();
@@ -543,8 +548,11 @@ export default function Layout({ children }) {
                   </div>
                   <div className={`flex-1 min-w-0 transition-all duration-[600ms] overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
                     <p className="text-[12px] font-black text-indigo-800 dark:text-indigo-400 uppercase tracking-[0.2em] leading-none mb-1.5 whitespace-nowrap">ยินดีต้อนรับ</p>
-                    <p className="text-[14px] font-bold text-emerald-600 dark:text-emerald-400 truncate tracking-tight group-hover/avatar:text-purple-900 dark:group-hover/avatar:text-purple-300 transition-colors duration-[300ms]">
-                      {currentUser.email.split('@')[0]}
+                    <p
+                      title={displayUserName}
+                      className="text-[14px] font-bold text-emerald-600 dark:text-emerald-400 truncate tracking-tight group-hover/avatar:text-purple-900 dark:group-hover/avatar:text-purple-300 transition-colors duration-[300ms]"
+                    >
+                      {displayUserName}
                     </p>
                   </div>
                 </div>
@@ -642,7 +650,7 @@ export default function Layout({ children }) {
                       <img src="/รูปโบว์ไว้อาลัย.png" alt="Profile" className="w-full h-full object-contain rounded-full" />
                     </div>
                   </div>
-                  <div className="flex flex-col leading-tight mr-1">
+                  <div className="flex flex-col leading-tight mr-1 max-w-[240px] xl:max-w-[300px]">
                     <div className="flex items-center gap-2 mb-0.5">
                       <div className="relative flex h-2 w-2">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400/60 opacity-75"></span>
@@ -652,8 +660,11 @@ export default function Layout({ children }) {
                         {isAdmin_2 ? 'ผู้ดูแลระบบ' : 'ผู้ใช้งาน'}
                       </span>
                     </div>
-                    <span className="text-[14px] font-[800] text-slate-800 dark:text-white font-['Prompt'] tracking-tight">
-                      {currentUser.displayName || currentUser.email.split('@')[0]}
+                    <span
+                      title={displayUserName}
+                      className="text-[14px] font-[800] text-slate-800 dark:text-white font-['Prompt'] tracking-tight truncate"
+                    >
+                      {displayUserName}
                     </span>
                   </div>
                 </div>
@@ -711,13 +722,18 @@ export default function Layout({ children }) {
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {currentUser && isAdmin_2 && (
-               <div className="flex flex-col items-end mr-1">
-                 <div className="flex items-center gap-1.5 mb-0.5">
-                   <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse shadow-[0_0_5px_rgba(34,197,94,0.8)]"></div>
-                   <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none">ยินดีต้อนรับ</span>
-                 </div>
-                 <span className="text-[12px] font-bold text-slate-800 dark:text-white leading-none">{currentUser.email.split('@')[0]}</span>
-               </div>
+                <div className="flex flex-col items-end mr-1 max-w-[140px] sm:max-w-[200px]">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse shadow-[0_0_5px_rgba(34,197,94,0.8)]"></div>
+                    <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none">ยินดีต้อนรับ</span>
+                  </div>
+                  <span
+                    title={displayUserName}
+                    className="text-[12px] font-bold text-slate-800 dark:text-white leading-none truncate max-w-full"
+                  >
+                    {displayUserName}
+                  </span>
+                </div>
             )}
             {isAdmin_2 && <HospitalDeviceNotifications />}
             <ThemeToggle />

@@ -65,7 +65,12 @@ export function AuthProvider({ children }) {
         let active = true;
         detectAccurateDeviceInfo()
             .then((accurate) => {
-                if (active && accurate) setDeviceInfo(accurate);
+                if (active && accurate) {
+                    setDeviceInfo((prev) => ({
+                        ...accurate,
+                        userName: accurate.userName || prev?.userName || '',
+                    }));
+                }
             })
             .catch(() => {});
         return () => {
@@ -203,6 +208,9 @@ export function AuthProvider({ children }) {
                         return;
                     }
                     setIsDeviceVerified(true);
+                    if (existing.userName) {
+                        saveOperatorName(existing.userName);
+                    }
                     setDeviceInfo((prev) => {
                         const nextUserName = existing.userName || prev.userName || '';
                         const nextMac = normalizeMacAddress(existing.macAddress || '') || prev.macAddress || '';
@@ -659,6 +667,54 @@ export function AuthProvider({ children }) {
         await update(ref(db, 'hospital_device_notifications'), patch).catch(() => {});
     }, []);
 
+    const deleteDeviceNotifications = useCallback(async (notifIds = []) => {
+        if (!currentUser || !isAdmin_2 || !Array.isArray(notifIds)) return false;
+        const validIds = [
+            ...new Set(
+                notifIds.filter(
+                    (id) => typeof id === 'string' && id.trim() !== '' && !/[.#$/[\]]/.test(id)
+                )
+            ),
+        ];
+        if (validIds.length === 0) return false;
+        const patch = {};
+        validIds.forEach((id) => {
+            patch[id] = null;
+        });
+        await update(ref(db, 'hospital_device_notifications'), patch);
+        return true;
+    }, [currentUser, isAdmin_2]);
+
+    const clearAllDeviceNotifications = useCallback(async () => {
+        if (!currentUser || !isAdmin_2) return false;
+        await remove(ref(db, 'hospital_device_notifications'));
+        return true;
+    }, [currentUser, isAdmin_2]);
+
+    const deleteDeviceAccessLogs = useCallback(async (logIds = []) => {
+        if (!currentUser || !isAdmin_2 || !Array.isArray(logIds)) return false;
+        const validIds = [
+            ...new Set(
+                logIds.filter(
+                    (id) => typeof id === 'string' && id.trim() !== '' && !/[.#$/[\]]/.test(id)
+                )
+            ),
+        ];
+        if (validIds.length === 0) return false;
+        const patch = {};
+        validIds.forEach((id) => {
+            patch[id] = null;
+        });
+        await update(ref(db, 'hospital_device_access_logs'), patch);
+        return true;
+    }, [currentUser, isAdmin_2]);
+
+    const clearAllDeviceAccessLogs = useCallback(async () => {
+        if (!currentUser || !isAdmin_2) return false;
+        await remove(ref(db, 'hospital_device_access_logs'));
+        return true;
+    }, [currentUser, isAdmin_2]);
+
     const isUserRole = Boolean(currentUser && !isAdmin_2);
 
     const value = {
@@ -683,6 +739,10 @@ export function AuthProvider({ children }) {
         subscribeDeviceAccessLogs,
         markDeviceNotificationRead,
         markAllDeviceNotificationsRead,
+        deleteDeviceNotifications,
+        clearAllDeviceNotifications,
+        deleteDeviceAccessLogs,
+        clearAllDeviceAccessLogs,
     };
 
     return (

@@ -1169,7 +1169,7 @@ export default function Login() {
                         lineHeight: 1.35,
                         boxShadow: '0 4px 14px rgba(0,0,0,0.2)',
                     }}>
-                        สำหรับบริษัทคู่ค้า ร.พ.นครพิงค์
+                        สำหรับบริการบริษัทคู่ค้า ร.พ.นครพิงค์
                     </div>
                     </div>
                 </div>
@@ -1207,7 +1207,7 @@ export default function Login() {
                             }}
                         >
                             <FaUserShield size={13} style={{ color: showStaffLogin ? '#fb923c' : '#ea580c' }} />
-                            <span>สำหรับเจ้าหน้าที่</span>
+                            <span>สำหรับผู้ดูแล</span>
                             {showStaffLogin ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
                         </button>
                     </div>
