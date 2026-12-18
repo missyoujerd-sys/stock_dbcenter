@@ -218,8 +218,12 @@ export const JobEvidencePdfSheet = React.forwardRef<HTMLDivElement, JobEvidenceP
       operatorOverride || job.partnerActivity?.acceptedBy || job.assignedTech,
       bucket === 'waiting' ? 'รอคู่ค้ารับเคส' : '-'
     );
+    const savedReturner =
+      bucket === 'completed' || job.stage === 'complete'
+        ? job.partnerActivity?.completedBy || job.returnerName
+        : '';
     const returnerDisplay = cleanDisplay(
-      returnerOverride || job.partnerActivity?.completedBy || job.returnerName || job.staffReceiptName,
+      returnerOverride || savedReturner,
       bucket === 'completed' ? 'เสร็จสิ้น' : 'รอดำเนินการ'
     );
     const noteDisplay = cleanDisplay(
@@ -239,8 +243,6 @@ export const JobEvidencePdfSheet = React.forwardRef<HTMLDivElement, JobEvidenceP
     const sigPartnerName =
       returnerDisplay !== 'รอดำเนินการ' && returnerDisplay !== 'เสร็จสิ้น'
         ? returnerDisplay
-        : acceptedDisplay !== 'รอคู่ค้ารับเคส' && acceptedDisplay !== '-'
-        ? acceptedDisplay
         : '';
 
     const rawBarcodeText = cleanDisplay(job.jobNumber || job.id, '000000').replace(/^#/, '');

@@ -188,6 +188,33 @@ export default function Layout({ children }) {
       ]
     : [];
 
+  const renderPartnerDetailsCard = () => {
+    if (!partnerCompany) return null;
+    return (
+      <div className="relative w-full rounded-[1.25rem] p-3.5 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#1e1b4b] border border-purple-400/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_12px_26px_-6px_rgba(59,7,100,0.55)] flex items-center gap-3.5 overflow-hidden">
+        {partnerCompany.partnerId && (
+          <span className="absolute top-2 right-2.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80">
+            {partnerCompany.partnerId}
+          </span>
+        )}
+        <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-amber-300/85 shadow-[0_8px_18px_rgba(0,0,0,0.45)] shrink-0 flex items-center justify-center bg-black/30">
+          <CompanyEmblem company={partnerCompany} size="lg" />
+        </div>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <div className="text-[10px] font-bold text-purple-200/85 uppercase tracking-wider leading-none mb-1.5 pr-16">
+            รายละเอียดคู่ค้า
+          </div>
+          <div className="text-[13.5px] font-black text-white leading-snug line-clamp-2 drop-shadow-2xs">
+            {partnerCompany.name}
+          </div>
+          <div className="text-[10px] font-bold text-amber-300/95 truncate mt-1">
+            {partnerCompany.shortTag} • {partnerCompany.subTag}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const SidebarContent = () => (
       <div className={`flex flex-col h-full bg-white dark:bg-[#050505] text-slate-800 dark:text-slate-200 transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] relative overflow-hidden border-r border-slate-200 dark:border-slate-800 select-none w-full shadow-lg dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)]`}>
        <div className={`absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.02] to-transparent -translate-x-full animate-[shine_4s_infinite] pointer-events-none`}></div>
@@ -505,29 +532,7 @@ export default function Layout({ children }) {
         {/* Partner Details Card (Dark Purple) + Switcher in Sidebar (above Sign Out) */}
         {!isAdmin_2 && currentUser && partnerCompany && (
           <div className={`mt-auto pt-3 pb-4 ${isSidebarCollapsed ? 'flex flex-col items-center gap-2.5' : 'px-1 w-full space-y-3'}`}>
-            {!isSidebarCollapsed && (
-              <div className="relative w-full rounded-[1.25rem] p-3.5 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#1e1b4b] border border-purple-400/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_12px_26px_-6px_rgba(59,7,100,0.55)] flex items-center gap-3.5 overflow-hidden">
-                {partnerCompany.partnerId && (
-                  <span className="absolute top-2 right-2.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-[#0b2545] font-mono text-[9.5px] font-black tracking-wider leading-none shadow-sm border border-amber-100/80">
-                    {partnerCompany.partnerId}
-                  </span>
-                )}
-                <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-amber-300/85 shadow-[0_8px_18px_rgba(0,0,0,0.45)] shrink-0 flex items-center justify-center bg-black/30">
-                  <CompanyEmblem company={partnerCompany} size="lg" />
-                </div>
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <div className="text-[10px] font-bold text-purple-200/85 uppercase tracking-wider leading-none mb-1.5 pr-16">
-                    รายละเอียดคู่ค้า
-                  </div>
-                  <div className="text-[13.5px] font-black text-white leading-snug line-clamp-2 drop-shadow-2xs">
-                    {partnerCompany.name}
-                  </div>
-                  <div className="text-[10px] font-bold text-amber-300/95 truncate mt-1">
-                    {partnerCompany.shortTag} • {partnerCompany.subTag}
-                  </div>
-                </div>
-              </div>
-            )}
+            {!isSidebarCollapsed && renderPartnerDetailsCard()}
           </div>
         )}
 
@@ -580,22 +585,52 @@ export default function Layout({ children }) {
         {SidebarContent()}
       </aside>
 
-      {/* Mobile Sidebar Overlay */}
+      {/* Mobile Menu Overlay: Instant Partner Card + Sign Out for Users, Full Sidebar Drawer for Admin */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-[1500] flex lg:hidden">
-          <div className="fixed inset-0 bg-slate-900/65 dark:bg-black/75 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
-          <div className="relative w-[290px] max-w-[84vw] h-full shadow-[20px_0_50px_rgba(0,0,0,0.5)] dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)] animate-in slide-in-from-left duration-300 transition-all ease-[cubic-bezier(0.2,0.8,0.2,1)]">
-            {SidebarContent()}
-            <button 
-              type="button"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="absolute top-3.5 right-3 z-[70] p-2 bg-slate-900/90 dark:bg-slate-800 rounded-xl text-white border border-white/15 shadow-md cursor-pointer"
-              aria-label="ปิดเมนู"
-            >
-              <X size={18} />
-            </button>
+        isAdmin_2 ? (
+          <div className="fixed inset-0 z-[1500] flex lg:hidden">
+            <div className="fixed inset-0 bg-slate-900/65 dark:bg-black/75 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
+            <div className="relative w-[290px] max-w-[84vw] h-full shadow-[20px_0_50px_rgba(0,0,0,0.5)] dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)] animate-in slide-in-from-left duration-300 transition-all ease-[cubic-bezier(0.2,0.8,0.2,1)]">
+              {SidebarContent()}
+              <button 
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="absolute top-3.5 right-3 z-[70] p-2 bg-slate-900/90 dark:bg-slate-800 rounded-xl text-white border border-white/15 shadow-md cursor-pointer"
+                aria-label="ปิดเมนู"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="fixed inset-0 z-[1500] lg:hidden">
+            <div
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/65 backdrop-blur-[2px]"
+              onClick={() => setIsMobileMenuOpen(false)}
+            />
+            <div
+              className="fixed top-16 right-2.5 sm:right-6 z-[1510] w-[min(320px,calc(100vw-20px))] rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-slate-700/80 shadow-[0_24px_55px_-12px_rgba(15,23,42,0.45)] p-4 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {currentUser && partnerCompany && renderPartnerDetailsCard()}
+              {currentUser && (
+                <div className={partnerCompany ? 'pt-4 border-t border-purple-200/60 dark:border-slate-700/60' : ''}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      handleLogout();
+                    }}
+                    className="w-full flex items-center justify-center gap-3.5 py-3.5 px-4 rounded-[1.2rem] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 transition-all duration-200 font-black text-[13px] border border-rose-200 dark:border-rose-500/20 hover:border-rose-300 cursor-pointer group/logout"
+                  >
+                    <LogOut size={18} className="shrink-0 transition-transform duration-300 group-hover/logout:rotate-[-8deg] group-hover/logout:scale-110" />
+                    <span className="font-['Prompt'] tracking-widest">SIGN OUT</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )
       )}
 
       {/* Main Content Area */}
@@ -738,11 +773,12 @@ export default function Layout({ children }) {
             {isAdmin_2 && <HospitalDeviceNotifications />}
             <ThemeToggle />
             <button 
-              onClick={() => setIsMobileMenuOpen(true)}
-              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
-              aria-label="เปิดเมนู"
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              aria-label={isMobileMenuOpen ? 'ปิดเมนู' : 'เปิดเมนู'}
             >
-              <Menu size={22} />
+              {isMobileMenuOpen && !isAdmin_2 ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         </header>

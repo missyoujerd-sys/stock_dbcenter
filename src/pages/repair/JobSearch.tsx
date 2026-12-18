@@ -722,12 +722,33 @@ export default function JobSearch() {
             stage: 'complete',
             stageLabel: 'ส่งเครื่องจบงาน',
             status: action === 'complete' ? 'ซ่อมเสร็จสมบูรณ์' : 'ไม่สามารถซ่อมได้',
-            returnerName: finalReturner || prev.returnerName,
+            returnerName: finalReturner || '',
+            partnerActivity: {
+              ...(prev.partnerActivity || {}),
+              completedBy: finalReturner || '',
+            },
             solution: finalNote || prev.solution,
+          };
+        }
+        if (action === 'reopen') {
+          return {
+            ...baseNext,
+            stage: 'accept',
+            stageLabel: 'รับเครื่องซ่อม',
+            returnerName: '',
+            returnDate: '',
+            partnerActivity: {
+              ...(prev.partnerActivity || {}),
+              completedBy: '',
+              completedAt: '',
+            },
           };
         }
         return baseNext;
       });
+      if (action === 'reopen') {
+        setReturnerInput('');
+      }
       setActionBanner({ ok: true, msg: actionLabelMap[action] });
     } catch (err: any) {
       playBeep('error');
@@ -1373,7 +1394,9 @@ export default function JobSearch() {
                             <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight">3. ซ่อมเสร็จ / จบงาน</div>
                             <div className="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
                               {selectedJob.returnDate || (bucket === 'completed' ? 'เสร็จสิ้น' : 'รอดำเนินการ')}
-                              {selectedJob.partnerActivity?.completedBy ? ` • ${selectedJob.partnerActivity.completedBy}` : ''}
+                              {bucket === 'completed' && (selectedJob.partnerActivity?.completedBy || selectedJob.returnerName)
+                                ? ` • ${selectedJob.partnerActivity?.completedBy || selectedJob.returnerName}`
+                                : ''}
                             </div>
                           </div>
                         </div>
@@ -1647,13 +1670,21 @@ export default function JobSearch() {
                       }[bucket];
                       const rawReporter = (selectedJob.reporterName || '').trim();
                       const reporterDisplayName = rawReporter && rawReporter !== '-' ? rawReporter : 'ไม่ได้ระบุชื่อผู้แจ้ง';
-                      const rawReturner = (
-                        selectedJob.partnerActivity?.completedBy ||
-                        selectedJob.returnerName ||
-                        selectedJob.staffReceiptName ||
-                        ''
-                      ).trim();
-                      const returnerDisplayName = rawReturner && rawReturner !== '-' ? rawReturner : returnerThemeMap.fallbackName;
+                      const isFirebaseEditableForm = Boolean(currentUser && selectedJob.source === 'firebase');
+                      const typedReturner = returnerInput.trim();
+                      const savedCompletedReturner =
+                        bucket === 'completed' || selectedJob.stage === 'complete'
+                          ? (selectedJob.partnerActivity?.completedBy || selectedJob.returnerName || '').trim()
+                          : '';
+                      const rawReturner = isFirebaseEditableForm
+                        ? typedReturner || (isSelectedJobLocked ? savedCompletedReturner : '')
+                        : savedCompletedReturner;
+                      const hasExplicitReturner = Boolean(rawReturner && rawReturner !== '-');
+                      const returnerDisplayName = hasExplicitReturner
+                        ? rawReturner
+                        : bucket === 'completed'
+                        ? returnerThemeMap.fallbackName
+                        : 'รอระบุชื่อผู้ส่งคืนจบงาน';
 
                       return (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-auto">
@@ -1702,7 +1733,11 @@ export default function JobSearch() {
                                 {returnerThemeMap.pillLabel}
                               </span>
                             </div>
-                            <div className={`text-sm sm:text-[15px] font-black leading-snug break-words ${returnerThemeMap.nameCls}`}>
+                            <div className={`text-sm sm:text-[15px] leading-snug break-words ${
+                              hasExplicitReturner
+                                ? `font-black ${returnerThemeMap.nameCls}`
+                                : 'font-bold text-slate-400 dark:text-slate-500 italic'
+                            }`}>
                               {returnerDisplayName}
                             </div>
                             <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-extrabold w-fit max-w-full ${returnerThemeMap.dateBoxCls}`}>
