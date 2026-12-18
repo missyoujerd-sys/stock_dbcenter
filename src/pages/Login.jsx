@@ -27,6 +27,7 @@ import {
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
 import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import mophLogo from '../assets/moph-logo.png?inline';
 
 const DEFAULT_QR_CREDS = { username: 'itt', password: 'ittitt12345678' };
 
@@ -1086,6 +1087,10 @@ export default function Login() {
                                 />
                                 <div style={{
                                     position: 'absolute',
+                                    top: '50%',
+                                    left: '50%',
+                                    transform: 'translate(-50%, -50%)',
+                                    zIndex: 5,
                                     width: '48px',
                                     height: '48px',
                                     borderRadius: '12px',
@@ -1096,8 +1101,15 @@ export default function Login() {
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
+                                    pointerEvents: 'none',
                                 }}>
-                                    <img src="/โลโก้ ร.พ ข้างขวา.png" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                    <img
+                                        src={mophLogo}
+                                        alt="โลโก้โรงพยาบาลนครพิงค์"
+                                        loading="eager"
+                                        decoding="sync"
+                                        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
+                                    />
                                 </div>
                             </>
                         ) : (
@@ -1195,18 +1207,20 @@ export default function Login() {
                                 padding: '8px 18px',
                                 borderRadius: '999px',
                                 background: showStaffLogin
-                                    ? 'linear-gradient(135deg, #0f172a, #1e293b)'
-                                    : 'linear-gradient(135deg, #ffffff, #fff7ed)',
-                                color: showStaffLogin ? '#fde68a' : '#9a3412',
+                                    ? 'linear-gradient(135deg, #ffffff, #fff7ed)'
+                                    : 'linear-gradient(135deg, #0f172a, #1e293b)',
+                                color: showStaffLogin ? '#9a3412' : '#fde68a',
                                 border: 0,
                                 fontSize: '0.82rem',
                                 fontWeight: 800,
                                 cursor: 'pointer',
                                 transition: 'all 0.2s ease',
-                                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.85)',
+                                boxShadow: showStaffLogin
+                                    ? 'inset 0 1px 1px rgba(255,255,255,0.85)'
+                                    : 'inset 0 1px 1px rgba(255,255,255,0.18)',
                             }}
                         >
-                            <FaUserShield size={13} style={{ color: showStaffLogin ? '#fb923c' : '#ea580c' }} />
+                            <FaUserShield size={13} style={{ color: showStaffLogin ? '#ea580c' : '#fb923c' }} />
                             <span>สำหรับผู้ดูแล</span>
                             {showStaffLogin ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
                         </button>
