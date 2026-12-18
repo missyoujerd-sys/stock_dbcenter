@@ -51,7 +51,7 @@ export default function Login() {
         company: null,
         partnerId: '',
         partnerName: '',
-        statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ในการ Login',
+        statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
         device: null,
         dest: '/job-search',
         success: false
