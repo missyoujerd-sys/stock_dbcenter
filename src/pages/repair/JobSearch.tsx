@@ -733,7 +733,7 @@ export default function JobSearch() {
         if (action === 'reopen') {
           return {
             ...baseNext,
-            stage: 'accept',
+            stage: 'receive',
             stageLabel: 'รับเครื่องซ่อม',
             returnerName: '',
             returnDate: '',
