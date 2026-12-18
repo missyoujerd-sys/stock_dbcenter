@@ -253,7 +253,7 @@ export function normalizePartnerRepairCase(c: Record<string, any>, fallbackKey =
   const returnDate = String(c.completedDate || '').trim();
   const stage = classifyJobStage(rawStatus, undefined, returnDate);
   const techName = String(c.assignedTech || c.signatures?.technician?.name || '').trim();
-  const returnerName = String(c.returnerName || c.partnerActivity?.completedBy || techName || '').trim();
+  const returnerName = String(c.partnerActivity?.completedBy || c.returnerName || '').trim();
   const symptomParts = [String(c.symptom || '').trim(), String(c.symptomDetail || '').trim()].filter(Boolean);
 
   return {
@@ -736,7 +736,7 @@ export const JobSearchService = {
           ...photoMetaComplete,
         };
       } else if (action === 'complete') {
-        const finalReturner = returnerName || operatorName;
+        const finalReturner = returnerName;
         updates.status = 'Completed';
         updates.completedDate = today;
         if (operatorName) {
@@ -753,7 +753,7 @@ export const JobSearchService = {
           acceptedBy: prevAct.acceptedBy || operatorName || finalReturner || companyName || 'Partner',
           acceptedCompany: companyName || prevAct.acceptedCompany || job.companyName || '',
           completedAt: now,
-          completedBy: finalReturner || companyName || prevAct.acceptedBy || 'Partner',
+          completedBy: finalReturner,
           lastAction: 'complete',
           ...(note ? { lastNote: note } : {}),
           ...photoMetaAccept,
@@ -763,6 +763,7 @@ export const JobSearchService = {
         updates.status = 'Unrepairable';
         updates.completedDate = today;
         if (operatorName) updates.assignedTech = operatorName;
+        if (returnerName) updates.returnerName = returnerName;
         if (note) updates.solution = note;
         updates.partnerActivity = {
           ...prevAct,
@@ -770,13 +771,14 @@ export const JobSearchService = {
           acceptedBy: prevAct.acceptedBy || operatorName || companyName || 'Partner',
           acceptedCompany: companyName || prevAct.acceptedCompany || job.companyName || '',
           completedAt: now,
-          completedBy: operatorName || companyName || prevAct.acceptedBy || 'Partner',
+          completedBy: returnerName,
           lastAction: 'unrepairable',
           ...(note ? { lastNote: note } : {}),
         };
       } else if (action === 'reopen') {
         updates.status = 'Under Repair';
         updates.completedDate = '';
+        updates.returnerName = '';
         updates.partnerActivity = {
           ...prevAct,
           completedAt: '',
@@ -822,13 +824,14 @@ export const JobSearchService = {
       repairUpdates.status = 'การซ่อมแซม';
       repairUpdates.receivedDate = job.receivedDate || today;
       repairUpdates.returnDate = '';
+      if (action === 'reopen') repairUpdates.returnerName = '';
       if (operatorName) repairUpdates.receiverName = operatorName;
       if (note) repairUpdates.statusDetail = note;
     } else if (action === 'waiting_parts') {
       repairUpdates.status = 'การซ่อมแซม';
       if (note) repairUpdates.statusDetail = `รออะไหล่: ${note}`;
     } else if (action === 'complete') {
-      const finalReturner = returnerName || operatorName;
+      const finalReturner = returnerName;
       repairUpdates.status = 'ดำเนินการซ่อมแล้ว';
       repairUpdates.returnDate = today;
       if (finalReturner) repairUpdates.returnerName = finalReturner;
@@ -836,7 +839,7 @@ export const JobSearchService = {
     } else if (action === 'unrepairable') {
       repairUpdates.status = 'ส่งคืนค่าซ่อมไม่คุ้ม';
       repairUpdates.returnDate = today;
-      if (operatorName) repairUpdates.returnerName = operatorName;
+      if (returnerName) repairUpdates.returnerName = returnerName;
       if (note) repairUpdates.statusDetail = note;
     }
 
