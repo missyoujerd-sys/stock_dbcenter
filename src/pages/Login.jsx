@@ -36,6 +36,7 @@ export default function Login() {
     const passwordRef = useRef();
     const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading, login, logout, selectPartnerCompany, trustCurrentDevice } = useAuth();
     const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
     const [error, setError] = useState('');
     const [showErrorModal, setShowErrorModal] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -71,6 +72,11 @@ export default function Login() {
     const lastNameInputRef = useRef(null);
     const partnerSelectRef = useRef(null);
     const autoLoginStartedRef = useRef(false);
+    const confirmingDeviceRef = useRef(false);
+
+    useEffect(() => {
+        confirmingDeviceRef.current = confirmingDevice;
+    }, [confirmingDevice]);
 
     useEffect(() => {
         if (!autoLoginState.active) return undefined;
@@ -82,6 +88,65 @@ export default function Login() {
         }, 1000);
         return () => clearInterval(timer);
     }, [autoLoginState.active]);
+
+    // Auto-return to QR Login screen immediately after 30 seconds of inactivity
+    useEffect(() => {
+        if (!autoLoginState.active) return undefined;
+        const IDLE_LIMIT_MS = 30000;
+        let lastActivityAt = Date.now();
+        let idleTimer = null;
+
+        const returnToQrImmediately = () => {
+            if (confirmingDeviceRef.current) return;
+            if (idleTimer) {
+                clearTimeout(idleTimer);
+                idleTimer = null;
+            }
+            setConfirmError('');
+            setShowPartnerModal(false);
+            setPendingQrCreds(null);
+            setAutoLoginState((prev) => ({ ...prev, active: false }));
+            logout().catch(() => {});
+            navigate('/login', { replace: true });
+        };
+
+        const resetIdleTimer = () => {
+            lastActivityAt = Date.now();
+            if (idleTimer) clearTimeout(idleTimer);
+            idleTimer = setTimeout(returnToQrImmediately, IDLE_LIMIT_MS);
+        };
+
+        const handleVisibilityChange = () => {
+            if (!document.hidden && Date.now() - lastActivityAt >= IDLE_LIMIT_MS) {
+                returnToQrImmediately();
+            }
+        };
+
+        const activityEvents = [
+            'mousemove',
+            'mousedown',
+            'keydown',
+            'input',
+            'change',
+            'scroll',
+            'click',
+            'touchstart',
+            'pointerdown',
+        ];
+        activityEvents.forEach((evt) =>
+            window.addEventListener(evt, resetIdleTimer, { passive: true, capture: true })
+        );
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        resetIdleTimer();
+
+        return () => {
+            if (idleTimer) clearTimeout(idleTimer);
+            activityEvents.forEach((evt) =>
+                window.removeEventListener(evt, resetIdleTimer, { capture: true })
+            );
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, [autoLoginState.active, logout, navigate]);
 
     // Thai Keyboard Detection States
     const [showThaiWarning, setShowThaiWarning] = useState(false);
@@ -124,8 +189,6 @@ export default function Login() {
             }, 4000);
         }
     };
-
-    const navigate = useNavigate();
 
     async function authenticateAccount(rawUsername, rawPassword) {
         let email = (rawUsername || '').trim();
@@ -316,7 +379,11 @@ export default function Login() {
             if (u && p) creds = { username: u, password: p };
         }
 
-        if (!creds || autoLoginStartedRef.current) return;
+        if (!creds) {
+            autoLoginStartedRef.current = false;
+            return;
+        }
+        if (autoLoginStartedRef.current) return;
         autoLoginStartedRef.current = true;
 
         // Strictly gate with Image 2 (Device & Thai Operator Name) BEFORE Partner Company selection
@@ -655,7 +722,7 @@ export default function Login() {
                                     whiteSpace: 'nowrap',
                                     flexShrink: 0,
                                 }}>
-                                    * โปรดใช้ชื่อภาษาไทยเท่านั้น
+                                    * ใช้ชื่อ-สกุลภาษาไทย
                                 </span>
                             </div>
 
@@ -826,7 +893,7 @@ export default function Login() {
                                                 fontWeight: 800,
                                                 whiteSpace: 'nowrap',
                                             }}>
-                                                * โปรดเลือกบริษัทคู่ค้า
+                                                * เลือกบริษัทของท่าน
                                             </span>
                                         )}
                                     </div>
@@ -1007,8 +1074,11 @@ export default function Login() {
                     position: 'relative',
                     maxWidth: '470px',
                     padding: '1.85rem 1.85rem 1.75rem',
-                    border: '2.5px solid #0ea5e9',
-                    boxShadow: '0 26px 60px -12px rgba(2, 132, 199, 0.35), 0 0 28px rgba(56, 189, 248, 0.38), inset 0 1px 2px rgba(255, 255, 255, 0.95)',
+                    border: '1.5px solid transparent',
+                    background:
+                        'linear-gradient(170deg, rgba(255, 255, 255, 0.98) 0%, rgba(247, 254, 250, 0.96) 100%) padding-box, linear-gradient(145deg, #6ee7b7 0%, #22c55e 32%, #10b981 66%, #4ade80 100%) border-box',
+                    boxShadow:
+                        '0 22px 48px -14px rgba(16, 185, 129, 0.34), 0 6px 16px -4px rgba(34, 197, 94, 0.24), 0 0 0 1px rgba(34, 197, 94, 0.22), 0 0 14px rgba(34, 197, 94, 0.32), inset 0 1.5px 2px rgba(255, 255, 255, 0.98), inset 0 -1.5px 3px rgba(34, 197, 94, 0.14)',
                 }}
             >
                 {/* 2. Large Luxury QR Code Showcase at Top (Primary Entry for Partner Companies) */}

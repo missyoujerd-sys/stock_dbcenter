@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   CheckCircle2,
@@ -41,7 +42,8 @@ import { PARTNER_COMPANIES } from '../data/partnerCompanies';
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
  */
 export function DeviceVerificationGate() {
-  const { currentUser, isAdmin_2, partnerCompany, selectPartnerCompany, deviceInfo, trustCurrentDevice, deviceError } = useAuth();
+  const { currentUser, isAdmin_2, partnerCompany, selectPartnerCompany, deviceInfo, trustCurrentDevice, deviceError, logout } = useAuth();
+  const navigate = useNavigate();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
   const initialSplit =
     deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
@@ -63,6 +65,11 @@ export function DeviceVerificationGate() {
   const firstNameInputRef = useRef(null);
   const lastNameInputRef = useRef(null);
   const partnerSelectRef = useRef(null);
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    submittingRef.current = submitting;
+  }, [submitting]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -71,6 +78,63 @@ export function DeviceVerificationGate() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Auto-return to QR Login screen immediately after 30 seconds of inactivity
+  useEffect(() => {
+    const IDLE_LIMIT_MS = 30000;
+    let lastActivityAt = Date.now();
+    let idleTimer = null;
+
+    const returnToQrImmediately = () => {
+      if (submittingRef.current) return;
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      logout()
+        .catch(() => {})
+        .finally(() => {
+          navigate('/login', { replace: true });
+        });
+    };
+
+    const resetIdleTimer = () => {
+      lastActivityAt = Date.now();
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(returnToQrImmediately, IDLE_LIMIT_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && Date.now() - lastActivityAt >= IDLE_LIMIT_MS) {
+        returnToQrImmediately();
+      }
+    };
+
+    const activityEvents = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'input',
+      'change',
+      'scroll',
+      'click',
+      'touchstart',
+      'pointerdown',
+    ];
+    activityEvents.forEach((evt) =>
+      window.addEventListener(evt, resetIdleTimer, { passive: true, capture: true })
+    );
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      activityEvents.forEach((evt) =>
+        window.removeEventListener(evt, resetIdleTimer, { capture: true })
+      );
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [logout, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -298,7 +362,7 @@ export function DeviceVerificationGate() {
                   <span className="text-rose-600 font-black text-sm leading-none">*</span>
                 </label>
                 <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                  * โปรดใช้ชื่อภาษาไทยเท่านั้น
+                  * ใช้ชื่อ-สกุลภาษาไทย 
                 </span>
               </div>
               <div className={`flex items-stretch rounded-xl border overflow-hidden ${
@@ -379,7 +443,7 @@ export function DeviceVerificationGate() {
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                        * โปรดเลือกบริษัทคู่ค้า
+                        * เลือกบริษัทของท่าน
                       </span>
                     )}
                   </div>
