@@ -609,7 +609,7 @@ export default function Layout({ children }) {
               onClick={() => setIsMobileMenuOpen(false)}
             />
             <div
-              className="fixed top-16 right-2.5 sm:right-6 z-[1510] w-[min(320px,calc(100vw-20px))] rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-slate-700/80 shadow-[0_24px_55px_-12px_rgba(15,23,42,0.45)] p-4 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+              className="fixed top-[76px] sm:top-[82px] right-2.5 sm:right-6 z-[1510] w-[min(320px,calc(100vw-20px))] rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-slate-700/80 shadow-[0_24px_55px_-12px_rgba(15,23,42,0.45)] p-4 space-y-4 animate-in fade-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {currentUser && partnerCompany && renderPartnerDetailsCard()}
@@ -725,10 +725,11 @@ export default function Layout({ children }) {
           </div>
         )}
         {/* Mobile Header */}
-        <header className="lg:hidden min-h-14 py-1.5 sm:h-16 sm:py-0 bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 px-2.5 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]">
+        <header className={`lg:hidden bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 px-2.5 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] ${isAdmin_2 ? 'min-h-14 py-1.5 sm:h-16 sm:py-0 flex items-center justify-between gap-2' : 'py-2 flex flex-col gap-1'}`}>
+          <div className={isAdmin_2 ? 'contents' : 'w-full flex items-center justify-between gap-2'}>
           <div className="flex flex-col min-w-0 flex-1">
-            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className="h-[22px] sm:h-7 object-contain object-left drop-shadow-sm mb-0.5 self-start" />
-            {isAdmin_2 ? (
+            <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className={`h-[22px] sm:h-7 object-contain object-left drop-shadow-sm self-start ${isAdmin_2 ? 'mb-0.5' : ''}`} />
+            {isAdmin_2 && (
               <>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-black bg-gradient-to-r from-rose-500 via-rose-700 to-rose-900 dark:from-rose-400 dark:via-rose-300 dark:to-rose-500 bg-clip-text text-transparent font-['Prompt'] tracking-wider leading-none whitespace-nowrap">
@@ -749,10 +750,6 @@ export default function Layout({ children }) {
                   </div>
                 </div>
               </>
-            ) : (
-              <span className="text-[10.5px] sm:text-[11px] font-bold text-blue-800 dark:text-blue-400 font-['Prompt'] tracking-wide leading-tight truncate">
-                {partnerCompany ? `ค้นหา Jop • ${partnerCompany.name}` : 'ระบบค้นหา Jop ของบริษัทคู่ค้า'}
-              </span>
             )}
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
@@ -781,6 +778,24 @@ export default function Layout({ children }) {
               {isMobileMenuOpen && !isAdmin_2 ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
+          </div>
+          {!isAdmin_2 && (
+            <div className="w-full flex justify-center pt-0.5 pb-0.5">
+              <div className="inline-flex flex-col items-center max-w-full">
+                <span className="text-[11.5px] sm:text-[12.5px] font-black text-[#d90429] dark:text-[#ff3b30] font-['Prompt'] tracking-wide leading-tight truncate max-w-full antialiased drop-shadow-[0_1px_0_rgba(255,255,255,0.65)] dark:drop-shadow-none">
+                  {partnerCompany ? `ค้นหา Jop • ${partnerCompany.name}` : 'ระบบค้นหา Jop ของบริษัทคู่ค้า'}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="mt-[3px] w-full h-[2px] rounded-full bg-gradient-to-r from-[#d90429]/80 via-[#d90429] to-[#d90429]/80 dark:from-[#ff3b30]/80 dark:via-[#ff3b30] dark:to-[#ff3b30]/80"
+                />
+                <span
+                  aria-hidden="true"
+                  className="mt-[2px] w-[92%] h-[1.5px] rounded-full bg-gradient-to-r from-[#d90429]/55 via-[#d90429] to-[#d90429]/55 dark:from-[#ff3b30]/55 dark:via-[#ff3b30] dark:to-[#ff3b30]/55"
+                />
+              </div>
+            </div>
+          )}
         </header>
 
         <main className={`flex-grow p-2.5 sm:p-5 w-full min-w-0 overflow-x-clip max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'lg:px-10 lg:pb-10 lg:pt-2 flex items-start justify-center' : 'lg:p-10'}`}>

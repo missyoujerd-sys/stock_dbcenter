@@ -733,7 +733,7 @@ export default function JobSearch() {
         if (action === 'reopen') {
           return {
             ...baseNext,
-            stage: 'accept',
+            stage: 'receive',
             stageLabel: 'รับเครื่องซ่อม',
             returnerName: '',
             returnDate: '',
@@ -802,7 +802,7 @@ export default function JobSearch() {
                     </span>
                   </span>
                   <span className="px-2 py-0.5 sm:px-2.5 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-amber-400/20 text-amber-200 border border-amber-300/45 shadow-xs whitespace-nowrap">
-                    งานราชการ • คู่ค้า
+                    ร.พ • คู่ค้า
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-[13.5px] font-bold text-amber-200/95 mt-0.5 sm:mt-1 mb-0 tracking-wide drop-shadow-xs leading-snug">
