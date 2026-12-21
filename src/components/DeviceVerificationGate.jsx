@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  autoFormatThaiFullName,
   clearOperatorBlock,
   detectAccurateDeviceInfo,
   formatCountdownMs,
@@ -31,7 +32,7 @@ import {
   normalizeMacAddress,
   saveIpAddress,
   recordInvalidOperatorAttempt,
-  validateThaiFullNameParts,
+  validateThaiFullNameSingle,
   validateThaiOperatorName,
 } from '../utils/deviceHelper';
 import { ref, get } from 'firebase/database';
@@ -46,12 +47,11 @@ export function DeviceVerificationGate() {
   const { currentUser, isAdmin_2, partnerCompany, selectPartnerCompany, deviceInfo, trustCurrentDevice, deviceError, logout } = useAuth();
   const navigate = useNavigate();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
-  const initialSplit =
+  const initialFormatted =
     deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
-      ? deviceInfo.userName.trim().split(/\s+/)
-      : [];
-  const [firstNameInput, setFirstNameInput] = useState(initialSplit[0] || '');
-  const [lastNameInput, setLastNameInput] = useState(initialSplit.slice(1).join(' ') || '');
+      ? autoFormatThaiFullName(deviceInfo.userName)
+      : '';
+  const [fullNameInput, setFullNameInput] = useState(initialFormatted);
   const [selectedOfficerName, setSelectedOfficerName] = useState(() => {
     const saved = (deviceInfo?.userName || '').trim();
     return OFFICER_NAMES.includes(saved) ? saved : '';
@@ -67,8 +67,7 @@ export function DeviceVerificationGate() {
   const [localError, setLocalError] = useState('');
   const [operatorBlock, setOperatorBlock] = useState(() => getOperatorBlockState());
   const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
-  const firstNameInputRef = useRef(null);
-  const lastNameInputRef = useRef(null);
+  const fullNameInputRef = useRef(null);
   const officerSelectRef = useRef(null);
   const partnerSelectRef = useRef(null);
   const submittingRef = useRef(false);
@@ -173,12 +172,11 @@ export function DeviceVerificationGate() {
         setAccurateInfo(
           resolvedIp && resolvedIp !== info.ipAddress ? { ...info, ipAddress: resolvedIp } : info
         );
-        const validSplit =
+        const validFormatted =
           info.userName && validateThaiOperatorName(info.userName).valid
-            ? info.userName.trim().split(/\s+/)
-            : [];
-        setFirstNameInput(validSplit[0] || '');
-        setLastNameInput(validSplit.slice(1).join(' ') || '');
+            ? autoFormatThaiFullName(info.userName)
+            : '';
+        setFullNameInput(validFormatted);
         const detectedOfficer = (info.userName || '').trim();
         if (OFFICER_NAMES.includes(detectedOfficer)) {
           setSelectedOfficerName((prev) => prev || detectedOfficer);
@@ -212,7 +210,7 @@ export function DeviceVerificationGate() {
   const lockedDeviceName = isMobileOrTablet
     ? (isAdmin_2
         ? (selectedOfficerName || accurateInfo?.userName || 'ผู้ดูแลระบบ')
-        : (`${firstNameInput} ${lastNameInput}`.trim() || accurateInfo?.userName || 'ผู้ใช้งานระบบ'))
+        : (autoFormatThaiFullName(fullNameInput) || accurateInfo?.userName || 'ผู้ใช้งานระบบ'))
     : (accurateInfo?.accurateDeviceName || deviceInfo.friendlyName);
 
   const handleTrustDevice = async (e) => {
@@ -240,7 +238,10 @@ export function DeviceVerificationGate() {
         return;
       }
 
-      const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
+      const nameCheck = validateThaiFullNameSingle(fullNameInput);
+      if (nameCheck.formatted && nameCheck.formatted !== fullNameInput) {
+        setFullNameInput(nameCheck.formatted);
+      }
       if (!nameCheck.valid) {
         const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
         setOperatorBlock(strikeResult);
@@ -255,11 +256,7 @@ export function DeviceVerificationGate() {
               : '';
           setLocalError(`${nameCheck.reason}${remainInfo}`);
         }
-        if (nameCheck.field === 'last') {
-          lastNameInputRef.current?.focus();
-        } else {
-          firstNameInputRef.current?.focus();
-        }
+        fullNameInputRef.current?.focus();
         return;
       }
       resolvedOperatorName = nameCheck.cleanName;
@@ -304,7 +301,7 @@ export function DeviceVerificationGate() {
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-gradient-to-br from-[#071426] via-[#0d2240] to-[#08241d] flex items-center justify-center p-3 sm:p-6 font-['Prompt']">
-      <div className="w-full max-w-md rounded-[26px] p-[2px] bg-gradient-to-br from-sky-500 via-cyan-500 to-emerald-500 shadow-[0_28px_70px_-12px_rgba(15,23,42,0.55)]">
+      <div className="w-full max-w-md rounded-[26px] p-[2.5px] bg-gradient-to-br from-amber-400 via-orange-500 to-orange-600 shadow-[0_28px_70px_-12px_rgba(234,88,12,0.45),0_0_26px_rgba(251,146,60,0.35)]">
         <form
           onSubmit={handleTrustDevice}
           style={{
@@ -373,9 +370,9 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Mark 1: Staff Officer Selector (Admin/Staff Only) OR Split Thai First Name | Last Name (Partners) */}
+            {/* Mark 2: Staff Officer Selector (Admin/Staff Only) OR Single Continuous Thai Full Name (Partners, Compact Centered) */}
             {isAdmin_2 ? (
-              <div className={`space-y-2 p-2.5 rounded-xl border ${
+              <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 p-2 rounded-xl border ${
                 localError && !selectedOfficerName
                   ? 'bg-rose-50/95 border-rose-500'
                   : 'bg-sky-50/90 border-sky-600/25'
@@ -411,7 +408,8 @@ export function DeviceVerificationGate() {
                     setSelectedOfficerName(e.target.value);
                     if (localError) setLocalError('');
                   }}
-                  className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-[15px] sm:text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                  style={{ textAlignLast: 'center' }}
+                  className={`w-full px-2.5 py-2 rounded-lg bg-white border text-[13.5px] sm:text-sm font-bold text-center outline-none cursor-pointer disabled:cursor-not-allowed ${
                     localError && !selectedOfficerName
                       ? 'border-rose-500 text-rose-700'
                       : selectedOfficerName
@@ -428,14 +426,14 @@ export function DeviceVerificationGate() {
                 </select>
               </div>
             ) : (
-              <div className={`space-y-2 p-2.5 rounded-xl border ${
+              <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 p-2 rounded-xl border ${
                 operatorBlock.blocked
                   ? 'bg-rose-50/95 border-rose-400'
                   : 'bg-sky-50/90 border-sky-600/25'
               }`}>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label
-                    htmlFor="nkp-gate-first-name"
+                    htmlFor="nkp-gate-full-name"
                     className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
                   >
                     <User size={13} className="text-sky-600 shrink-0" />
@@ -443,52 +441,40 @@ export function DeviceVerificationGate() {
                     <span className="text-rose-600 font-black text-sm leading-none">*</span>
                   </label>
                   <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                    * ใช้ชื่อ-สกุลภาษาไทย 
+                    * ใช้ชื่อ-สกุลภาษาไทย
                   </span>
                 </div>
-                <div className={`flex items-stretch rounded-xl border overflow-hidden ${
-                  operatorBlock.blocked
-                    ? 'bg-rose-50 border-rose-400 opacity-70'
-                    : localError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid
-                    ? 'bg-white border-rose-500'
-                    : 'bg-white border-sky-700/35 focus-within:border-sky-700'
-                }`}>
-                  <input
-                    ref={firstNameInputRef}
-                    id="nkp-gate-first-name"
-                    type="text"
-                    required
-                    disabled={operatorBlock.blocked || submitting}
-                    value={firstNameInput}
-                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                    onChange={(e) => {
-                      e.target.setCustomValidity('');
-                      setFirstNameInput(e.target.value);
-                      if (localError) setLocalError('');
-                    }}
-                    placeholder="ชื่อ (ไทย) *"
-                    autoComplete="given-name"
-                    className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
-                  />
-                  <div aria-hidden="true" className="w-[1.5px] bg-sky-700/25 my-1.5 shrink-0" />
-                  <input
-                    ref={lastNameInputRef}
-                    id="nkp-gate-last-name"
-                    type="text"
-                    required
-                    disabled={operatorBlock.blocked || submitting}
-                    value={lastNameInput}
-                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                    onChange={(e) => {
-                      e.target.setCustomValidity('');
-                      setLastNameInput(e.target.value);
-                      if (localError) setLocalError('');
-                    }}
-                    placeholder="นามสกุล (ไทย) *"
-                    autoComplete="family-name"
-                    className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
-                  />
-                </div>
+                <input
+                  ref={fullNameInputRef}
+                  id="nkp-gate-full-name"
+                  type="text"
+                  required
+                  disabled={operatorBlock.blocked || submitting}
+                  value={fullNameInput}
+                  onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                  onChange={(e) => {
+                    e.target.setCustomValidity('');
+                    const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
+                    setFullNameInput(nextVal);
+                    if (localError) setLocalError('');
+                  }}
+                  onBlur={() => {
+                    if (!fullNameInput.trim()) return;
+                    const formatted = autoFormatThaiFullName(fullNameInput);
+                    if (formatted && formatted !== fullNameInput) {
+                      setFullNameInput(formatted);
+                    }
+                  }}
+                  placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
+                  autoComplete="name"
+                  className={`w-full px-2.5 py-2 rounded-lg border text-[#0b2545] text-[13.5px] sm:text-sm leading-snug font-bold text-center placeholder:text-slate-400 outline-none disabled:cursor-not-allowed ${
+                    operatorBlock.blocked
+                      ? 'bg-rose-50 border-rose-400 opacity-70'
+                      : localError && !validateThaiFullNameSingle(fullNameInput).valid
+                      ? 'bg-white border-rose-500'
+                      : 'bg-white border-sky-700/35 focus:border-sky-700'
+                  }`}
+                />
                 {operatorBlock.blocked && (
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold">
                     <span className="inline-flex items-center gap-1">
@@ -503,11 +489,11 @@ export function DeviceVerificationGate() {
               </div>
             )}
 
-            {/* Mark 1: Required Nakornping Partner Company Selector + ID Badge */}
+            {/* Mark 3: Required Nakornping Partner Company Selector (Compact Centered) */}
             {!isAdmin_2 && !partnerCompany && (() => {
               const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
               return (
-                <div className={`space-y-1.5 rounded-xl bg-sky-50/90 border p-2.5 ${
+                <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 rounded-xl bg-sky-50/90 border p-2 ${
                   localError && !selectedComp ? 'border-rose-500' : 'border-sky-600/25'
                 }`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -541,7 +527,8 @@ export function DeviceVerificationGate() {
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
-                    className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-[15px] sm:text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    style={{ textAlignLast: 'center' }}
+                    className={`w-full px-2.5 py-2 rounded-lg bg-white border text-[13.5px] sm:text-sm font-bold text-center outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
                         ? 'border-rose-500 text-rose-700'
                         : selectedPartnerId

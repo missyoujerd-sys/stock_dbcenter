@@ -9,6 +9,7 @@ import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, Shie
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email, isDeviceCenterEmail } from '../utils/autoLoginQr';
 import {
+    autoFormatThaiFullName,
     clearOperatorBlock,
     detectAccurateDeviceInfo,
     fetchAccurateIpAddress,
@@ -24,7 +25,7 @@ import {
     normalizeMacAddress,
     saveIpAddress,
     recordInvalidOperatorAttempt,
-    validateThaiFullNameParts,
+    validateThaiFullNameSingle,
     validateThaiOperatorName,
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
@@ -151,8 +152,7 @@ export default function Login() {
         dest: '/job-search',
         success: false
     });
-    const [firstNameInput, setFirstNameInput] = useState('');
-    const [lastNameInput, setLastNameInput] = useState('');
+    const [fullNameInput, setFullNameInput] = useState('');
     const [selectedPartnerId, setSelectedPartnerId] = useState('');
     const [computerNameInput, setComputerNameInput] = useState('');
     const [mobileBrandInput, setMobileBrandInput] = useState('');
@@ -161,8 +161,7 @@ export default function Login() {
     const [confirmError, setConfirmError] = useState('');
     const [operatorBlock, setOperatorBlock] = useState(() => getOperatorBlockState());
     const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
-    const firstNameInputRef = useRef(null);
-    const lastNameInputRef = useRef(null);
+    const fullNameInputRef = useRef(null);
     const partnerSelectRef = useRef(null);
     const autoLoginStartedRef = useRef(false);
     const confirmingDeviceRef = useRef(false);
@@ -597,12 +596,11 @@ export default function Login() {
                 ? { ...detectedDevice, ipAddress: resolvedIpAddress }
                 : detectedDevice;
 
-            const existingValid =
+            const existingFormatted =
                 detectedDevice?.userName && validateThaiOperatorName(detectedDevice.userName).valid
-                    ? detectedDevice.userName.trim().split(/\s+/)
-                    : [];
-            setFirstNameInput(existingValid[0] || '');
-            setLastNameInput(existingValid.slice(1).join(' ') || '');
+                    ? autoFormatThaiFullName(detectedDevice.userName)
+                    : '';
+            setFullNameInput(existingFormatted);
             setSelectedPartnerId('');
             setComputerNameInput(resolvedComputerName);
             setMobileBrandInput(
@@ -730,7 +728,10 @@ export default function Login() {
             ? (dev?.deviceBrandAuto ? dev?.deviceBrand : (mobileBrandInput || dev?.deviceBrand || '').trim())
             : (dev?.deviceBrand || '');
 
-        const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
+        const nameCheck = validateThaiFullNameSingle(fullNameInput);
+        if (nameCheck.formatted && nameCheck.formatted !== fullNameInput) {
+            setFullNameInput(nameCheck.formatted);
+        }
         if (!nameCheck.valid) {
             const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
             setOperatorBlock(strikeResult);
@@ -745,11 +746,7 @@ export default function Login() {
                         : '';
                 setConfirmError(`${nameCheck.reason}${remainInfo}`);
             }
-            if (nameCheck.field === 'last') {
-                lastNameInputRef.current?.focus();
-            } else {
-                firstNameInputRef.current?.focus();
-            }
+            fullNameInputRef.current?.focus();
             return;
         }
 
@@ -957,8 +954,8 @@ export default function Login() {
                         maxWidth: '460px',
                         width: '100%',
                         background: 'linear-gradient(170deg, #b8d3ec 0%, #d4e6f6 50%, #c2dfea 100%)',
-                        border: '2.5px solid #0284c7',
-                        boxShadow: '0 28px 64px -15px rgba(15,23,42,0.52), 0 0 32px rgba(14,165,233,0.25)',
+                        border: '2.5px solid #f97316',
+                        boxShadow: '0 28px 64px -15px rgba(234, 88, 12, 0.4), 0 0 26px rgba(251, 146, 60, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.85)',
                         color: '#0b2545',
                         padding: '1.85rem 1.5rem 1.6rem',
                         textAlign: 'center',
@@ -1021,7 +1018,7 @@ export default function Login() {
                         wordBreak: 'break-word',
                     }}>
                         {autoLoginState.device?.deviceType !== 'desktop'
-                            ? (`${firstNameInput} ${lastNameInput}`.trim() || autoLoginState.device?.userName || 'ผู้ใช้งานระบบ')
+                            ? (autoFormatThaiFullName(fullNameInput) || autoLoginState.device?.userName || 'ผู้ใช้งานระบบ')
                             : (autoLoginState.device?.accurateDeviceName || autoLoginState.device?.deviceModel || 'กำลังตรวจสอบอุปกรณ์...')}
                     </h4>
 
@@ -1071,23 +1068,26 @@ export default function Login() {
                             </span>
                         </div>
 
-                        {/* Mark 1: Mandatory Split Thai First Name | Last Name */}
+                        {/* Mark 2: Single Continuous Thai Full Name Input (Auto-Spaces Surname, Compact Centered) */}
                         <div style={{
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: '7px',
-                            padding: '10px 11px',
+                            gap: '6px',
+                            width: '92%',
+                            maxWidth: '330px',
+                            margin: '0 auto',
+                            padding: '8px 10px',
                             borderRadius: '12px',
                             background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
                             border: operatorBlock.blocked ? '1.5px solid #f43f5e' : '1.5px solid rgba(2,132,199,0.32)',
                         }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                 <label
-                                    htmlFor="nkp-login-first-name"
+                                    htmlFor="nkp-login-full-name"
                                     style={{
                                         color: '#0b2545',
                                         fontWeight: 800,
-                                        fontSize: '0.8rem',
+                                        fontSize: '0.78rem',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '5px',
@@ -1096,17 +1096,17 @@ export default function Login() {
                                         flexShrink: 0,
                                     }}
                                 >
-                                    <User size={14} color="#0284c7" style={{ flexShrink: 0 }} />
+                                    <User size={13} color="#0284c7" style={{ flexShrink: 0 }} />
                                     <span>ชื่อ-สกุล ผู้ใช้งาน</span>
-                                    <span style={{ color: '#e11d48', fontWeight: 900, fontSize: '0.95rem', lineHeight: 1 }}>*</span>
+                                    <span style={{ color: '#e11d48', fontWeight: 900, fontSize: '0.92rem', lineHeight: 1 }}>*</span>
                                 </label>
                                 <span style={{
-                                    padding: '2px 8px',
+                                    padding: '2px 7px',
                                     borderRadius: '999px',
                                     background: '#ffe4e6',
                                     border: '1px solid #fda4af',
                                     color: '#be123c',
-                                    fontSize: '0.62rem',
+                                    fontSize: '0.6rem',
                                     fontWeight: 800,
                                     whiteSpace: 'nowrap',
                                     flexShrink: 0,
@@ -1115,85 +1115,47 @@ export default function Login() {
                                 </span>
                             </div>
 
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'stretch',
-                                borderRadius: '10px',
-                                overflow: 'hidden',
-                                background: operatorBlock.blocked ? 'rgba(254,226,226,0.8)' : '#ffffff',
-                                border: operatorBlock.blocked || (confirmError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid)
-                                    ? '1.5px solid #e11d48'
-                                    : '1.5px solid rgba(14,116,144,0.4)',
-                                opacity: operatorBlock.blocked ? 0.65 : 1,
-                            }}>
-                                <input
-                                    ref={firstNameInputRef}
-                                    id="nkp-login-first-name"
-                                    type="text"
-                                    required
-                                    disabled={operatorBlock.blocked || confirmingDevice}
-                                    value={firstNameInput}
-                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                                    onChange={(e) => {
-                                        e.target.setCustomValidity('');
-                                        setFirstNameInput(e.target.value);
-                                        if (confirmError) setConfirmError('');
-                                    }}
-                                    placeholder="ชื่อ (ไทย) *"
-                                    autoComplete="given-name"
-                                    style={{
-                                        flex: 1,
-                                        minWidth: 0,
-                                        padding: '10px 7px',
-                                        background: 'transparent',
-                                        border: 0,
-                                        color: '#0b2545',
-                                        fontSize: 'clamp(13px, 3.5vw, 15px)',
-                                        lineHeight: 1.4,
-                                        fontWeight: 700,
-                                        outline: 'none',
-                                        cursor: operatorBlock.blocked ? 'not-allowed' : 'text',
-                                    }}
-                                />
-                                <div
-                                    aria-hidden="true"
-                                    style={{
-                                        width: '1.5px',
-                                        background: 'rgba(251,191,36,0.45)',
-                                        margin: '6px 0',
-                                        flexShrink: 0,
-                                    }}
-                                />
-                                <input
-                                    ref={lastNameInputRef}
-                                    id="nkp-login-last-name"
-                                    type="text"
-                                    required
-                                    disabled={operatorBlock.blocked || confirmingDevice}
-                                    value={lastNameInput}
-                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                                    onChange={(e) => {
-                                        e.target.setCustomValidity('');
-                                        setLastNameInput(e.target.value);
-                                        if (confirmError) setConfirmError('');
-                                    }}
-                                    placeholder="นามสกุล (ไทย) *"
-                                    autoComplete="family-name"
-                                    style={{
-                                        flex: 1,
-                                        minWidth: 0,
-                                        padding: '10px 7px',
-                                        background: 'transparent',
-                                        border: 0,
-                                        color: '#0b2545',
-                                        fontSize: 'clamp(13px, 3.5vw, 15px)',
-                                        lineHeight: 1.4,
-                                        fontWeight: 700,
-                                        outline: 'none',
-                                        cursor: operatorBlock.blocked ? 'not-allowed' : 'text',
-                                    }}
-                                />
-                            </div>
+                            <input
+                                ref={fullNameInputRef}
+                                id="nkp-login-full-name"
+                                type="text"
+                                required
+                                disabled={operatorBlock.blocked || confirmingDevice}
+                                value={fullNameInput}
+                                onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                                onChange={(e) => {
+                                    e.target.setCustomValidity('');
+                                    const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
+                                    setFullNameInput(nextVal);
+                                    if (confirmError) setConfirmError('');
+                                }}
+                                onBlur={() => {
+                                    if (!fullNameInput.trim()) return;
+                                    const formatted = autoFormatThaiFullName(fullNameInput);
+                                    if (formatted && formatted !== fullNameInput) {
+                                        setFullNameInput(formatted);
+                                    }
+                                }}
+                                placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
+                                autoComplete="name"
+                                style={{
+                                    width: '100%',
+                                    padding: '7px 10px',
+                                    borderRadius: '9px',
+                                    background: operatorBlock.blocked ? 'rgba(254,226,226,0.8)' : '#ffffff',
+                                    border: operatorBlock.blocked || (confirmError && !validateThaiFullNameSingle(fullNameInput).valid)
+                                        ? '1.5px solid #e11d48'
+                                        : '1.5px solid rgba(14,116,144,0.4)',
+                                    color: '#0b2545',
+                                    fontSize: 'clamp(13px, 3.3vw, 14px)',
+                                    lineHeight: 1.35,
+                                    fontWeight: 700,
+                                    textAlign: 'center',
+                                    outline: 'none',
+                                    opacity: operatorBlock.blocked ? 0.65 : 1,
+                                    cursor: operatorBlock.blocked ? 'not-allowed' : 'text',
+                                }}
+                            />
                             {operatorBlock.blocked && (
                                 <div style={{
                                     display: 'flex',
@@ -1225,7 +1187,7 @@ export default function Login() {
                             )}
                         </div>
 
-                        {/* Mark 1: Required Nakornping Partner Company Selector + ID Badge */}
+                        {/* Mark 3: Required Nakornping Partner Company Selector (Compact Centered) */}
                         {!autoLoginState.company && (() => {
                             const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
                             return (
@@ -1233,20 +1195,23 @@ export default function Login() {
                                     display: 'flex',
                                     flexDirection: 'column',
                                     gap: '6px',
-                                    padding: '10px',
+                                    width: '92%',
+                                    maxWidth: '330px',
+                                    margin: '0 auto',
+                                    padding: '8px 10px',
                                     borderRadius: '12px',
                                     background: 'rgba(240,249,255,0.88)',
                                     border: confirmError && !selectedComp
                                         ? '1.5px solid #e11d48'
                                         : '1.5px solid rgba(2,132,199,0.32)',
                                 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
                                         <label
                                             htmlFor="nkp-login-partner-company"
                                             style={{
                                                 color: '#0b2545',
                                                 fontWeight: 800,
-                                                fontSize: '0.78rem',
+                                                fontSize: '0.76rem',
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
                                                 gap: '5px',
@@ -1259,11 +1224,11 @@ export default function Login() {
                                         </label>
                                         {selectedComp ? (
                                             <span style={{
-                                                padding: '2px 8px',
+                                                padding: '2px 7px',
                                                 borderRadius: '999px',
                                                 background: 'linear-gradient(90deg, #fde047, #f59e0b)',
                                                 color: '#0f172a',
-                                                fontSize: '0.68rem',
+                                                fontSize: '0.66rem',
                                                 fontWeight: 900,
                                                 fontFamily: 'monospace',
                                                 letterSpacing: '0.03em',
@@ -1278,7 +1243,7 @@ export default function Login() {
                                                 background: '#ffe4e6',
                                                 border: '1px solid #fda4af',
                                                 color: '#be123c',
-                                                fontSize: '0.62rem',
+                                                fontSize: '0.6rem',
                                                 fontWeight: 800,
                                                 whiteSpace: 'nowrap',
                                             }}>
@@ -1300,15 +1265,17 @@ export default function Login() {
                                         }}
                                         style={{
                                             width: '100%',
-                                            padding: '9px 10px',
-                                            borderRadius: '10px',
+                                            padding: '7px 10px',
+                                            borderRadius: '9px',
                                             background: '#ffffff',
                                             border: confirmError && !selectedComp
                                                 ? '1.5px solid #e11d48'
                                                 : '1.5px solid rgba(14,116,144,0.4)',
                                             color: selectedPartnerId ? '#0b2545' : '#64748b',
-                                            fontSize: '15px',
+                                            fontSize: 'clamp(13px, 3.3vw, 14px)',
                                             fontWeight: 700,
+                                            textAlign: 'center',
+                                            textAlignLast: 'center',
                                             outline: 'none',
                                             cursor: operatorBlock.blocked ? 'not-allowed' : 'pointer',
                                             textOverflow: 'ellipsis',

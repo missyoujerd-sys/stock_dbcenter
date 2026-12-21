@@ -346,6 +346,131 @@ export function validateThaiFullNameParts(rawFirstName = '', rawLastName = '') {
   };
 }
 
+const THAI_GIVEN_NAME_SUFFIX_RE =
+  /^(วุฒิ|พงศ์|พงษ์|ศักดิ์|พร|วัฒน์|กานต์|ทกานต์|ริน|มาศ|รีย์|ชัย|ชาติ|พล|กร|พจน์|กิจ|เดช|นันท์|รัตน์|วรรณ|ทิพย์|สุดา|ณี|ลดา|กมล|ธิดา|สินี|วิทย์|ภัทร|พิชญ์|นนท์|ภูมิ|ภพ|ชา|จา)$/;
+
+/**
+ * Automatically inserts a clean space between Thai first name and surname
+ * when typed continuously without a space, while preserving any explicit space the user typed.
+ */
+export function autoFormatThaiFullName(raw = '') {
+  let text = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!text) return '';
+
+  // Handle "นาย สมชายใจดี" where only the prefix was separated
+  const prefixWithSpace = text.match(/^(นางสาว|นาย|นาง|คุณ)\s+([^\s]+)$/);
+  if (prefixWithSpace) {
+    const splitRest = autoFormatThaiFullName(prefixWithSpace[2]);
+    return `${prefixWithSpace[1]}${splitRest}`;
+  }
+
+  // Respect user's explicit space between first name and surname
+  if (text.includes(' ')) {
+    return text;
+  }
+
+  // Extract optional Thai title prefix (pure Thai characters)
+  let prefix = '';
+  const pm = text.match(/^(นางสาว|นาย|นาง|คุณ)/);
+  if (pm) {
+    prefix = pm[1];
+    text = text.slice(prefix.length);
+  }
+
+  if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') {
+    return prefix + text;
+  }
+
+  try {
+    const segmenter = new Intl.Segmenter('th', { granularity: 'word' });
+    const segs = [...segmenter.segment(text)].map((s) => s.segment).filter(Boolean);
+    if (segs.length < 2) {
+      return prefix + text;
+    }
+
+    // Avoid splitting a standalone compound first name (e.g. "ณัฐวุฒิ")
+    if (segs.length === 2 && segs[0].length <= 4 && THAI_GIVEN_NAME_SUFFIX_RE.test(segs[1])) {
+      return prefix + text;
+    }
+
+    let first = segs[0];
+    let i = 1;
+    while (i < segs.length - 1) {
+      const cur = segs[i];
+      const restLen = segs.slice(i + 1).join('').length;
+      if (/^[\u0E30-\u0E3A\u0E47-\u0E4E]/.test(cur)) {
+        first += cur;
+        i += 1;
+        continue;
+      }
+      if (restLen >= 4 && first.length <= 6 && THAI_GIVEN_NAME_SUFFIX_RE.test(cur)) {
+        first += cur;
+        i += 1;
+        continue;
+      }
+      if (restLen >= 5 && first.length <= 3) {
+        first += cur;
+        i += 1;
+        continue;
+      }
+      break;
+    }
+
+    const last = segs.slice(i).join('');
+    if (first.length < 2 || last.length < 2) {
+      return prefix + text;
+    }
+    return `${prefix}${first} ${last}`;
+  } catch {
+    return prefix + text;
+  }
+}
+
+/**
+ * Validates a single-field Thai full name ("ชื่อ นามสกุล"), auto-spacing continuous input before checking.
+ */
+export function validateThaiFullNameSingle(rawFullName = '') {
+  const formatted = autoFormatThaiFullName(rawFullName);
+  if (!formatted) {
+    return {
+      valid: false,
+      field: 'full',
+      reason: 'กรุณากรอก "ชื่อ-นามสกุล" ภาษาไทย *',
+      isGibberish: false,
+      formatted: '',
+    };
+  }
+
+  const parts = formatted.split(' ').filter(Boolean);
+  if (parts.length < 2) {
+    const singleCheck = validateThaiOperatorName(parts[0] || formatted);
+    if (!singleCheck.valid) {
+      return {
+        valid: false,
+        field: 'full',
+        reason: singleCheck.reason,
+        isGibberish: singleCheck.isGibberish,
+        formatted,
+      };
+    }
+    return {
+      valid: false,
+      field: 'full',
+      reason: 'กรุณากรอกทั้ง "ชื่อ" และ "นามสกุล" ภาษาไทยให้ครบถ้วน *',
+      isGibberish: false,
+      formatted,
+    };
+  }
+
+  const firstPart = parts[0];
+  const lastPart = parts.slice(1).join(' ');
+  const check = validateThaiFullNameParts(firstPart, lastPart);
+  return {
+    ...check,
+    formatted,
+  };
+}
+
 export function getOperatorBlockState() {
   try {
     const until = Number(localStorage.getItem(OPERATOR_BLOCK_UNTIL_KEY) || '0');
