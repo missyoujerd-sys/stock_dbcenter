@@ -165,6 +165,25 @@ export default function Login() {
     const partnerSelectRef = useRef(null);
     const autoLoginStartedRef = useRef(false);
     const confirmingDeviceRef = useRef(false);
+    const prewarmedDeviceRef = useRef(null);
+    const qrGateSessionRef = useRef(0);
+    const qrGateInitPromiseRef = useRef(null);
+    const qrGateReadyDeviceRef = useRef(null);
+
+    // Pre-warm accurate device info in background on /login mount so clicking QR opens Image 2 instantly
+    useEffect(() => {
+        let active = true;
+        detectAccurateDeviceInfo()
+            .then((info) => {
+                if (active && info) {
+                    prewarmedDeviceRef.current = info;
+                }
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         confirmingDeviceRef.current = confirmingDevice;
@@ -347,6 +366,8 @@ export default function Login() {
                 clearTimeout(idleTimer);
                 idleTimer = null;
             }
+            qrGateSessionRef.current += 1;
+            qrGateInitPromiseRef.current = null;
             setConfirmError('');
             setShowPartnerModal(false);
             setPendingQrCreds(null);
@@ -544,87 +565,136 @@ export default function Login() {
     }, [currentUser, deviceLoading, isDeviceCenterOnly, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
 
     async function startQrDeviceGateFirst(rawCreds) {
-        try {
-            let latestFirebaseCreds = firebaseQrCreds;
+        const sessionId = ++qrGateSessionRef.current;
+        const instantCreds = rawCreds || firebaseQrCreds;
+        const instantDevice = prewarmedDeviceRef.current || getDeviceInfo();
+        const instantComputerName =
+            instantDevice?.computerName ||
+            (instantDevice?.deviceType === 'desktop'
+                ? getAutoFallbackComputerName(instantDevice?.deviceId)
+                : '');
+
+        const existingFormatted =
+            instantDevice?.userName && validateThaiOperatorName(instantDevice.userName).valid
+                ? autoFormatThaiFullName(instantDevice.userName)
+                : '';
+
+        // 1. Open Image 2 IMMEDIATELY (0ms latency) so clicking QR feels instantaneous
+        qrGateReadyDeviceRef.current = instantDevice;
+        setFullNameInput(existingFormatted);
+        setSelectedPartnerId('');
+        setComputerNameInput(instantComputerName);
+        setMobileBrandInput(
+            instantDevice?.deviceType !== 'desktop' ? (instantDevice?.deviceBrand || '') : ''
+        );
+        setMacAddressInput(instantDevice?.macAddress || '');
+        setConfirmError('');
+        setOperatorBlock(getOperatorBlockState());
+        setShowPartnerModal(false);
+        setAutoLoginState({
+            active: true,
+            company: null,
+            partnerId: (instantCreds?.username || 'NKP').toUpperCase(),
+            partnerName: 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท',
+            statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
+            device: instantDevice,
+            dest: isAdmin2Email(`${instantCreds?.username || ''}@nkp.com`) ? '/' : '/job-search',
+            success: true,
+        });
+
+        // 2. Authenticate + finish high-accuracy device enrichment in parallel in background
+        const initPromise = (async () => {
             try {
-                const publicSnap = await get(ref(db, 'settings/qrAutoLoginPublic'));
-                if (publicSnap.exists()) {
-                    const decoded = decodeAutoLoginToken(publicSnap.val()?.token);
-                    if (decoded?.username && decoded?.password) {
-                        latestFirebaseCreds = decoded;
-                        setFirebaseQrCreds(decoded);
+                let latestFirebaseCreds = firebaseQrCreds;
+                const creds =
+                    rawCreds &&
+                    rawCreds.username &&
+                    rawCreds.username === latestFirebaseCreds.username
+                        ? latestFirebaseCreds
+                        : rawCreds || latestFirebaseCreds;
+
+                const [signedEmail, detectedDevice] = await Promise.all([
+                    authenticateAccount(creds.username, creds.password),
+                    prewarmedDeviceRef.current
+                        ? Promise.resolve(prewarmedDeviceRef.current)
+                        : detectAccurateDeviceInfo(),
+                ]);
+
+                if (qrGateSessionRef.current !== sessionId) {
+                    logout().catch(() => {});
+                    return null;
+                }
+
+                prewarmedDeviceRef.current = detectedDevice;
+                const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
+
+                let resolvedComputerName = detectedDevice?.computerName || '';
+                let resolvedIpAddress = normalizeIpAddress(detectedDevice?.ipAddress || '');
+                if (
+                    detectedDevice?.deviceId &&
+                    ((!resolvedComputerName && detectedDevice?.deviceType === 'desktop') ||
+                        !isPrivateLanIp(resolvedIpAddress))
+                ) {
+                    try {
+                        const savedDevSnap = await get(
+                            ref(db, `hospital_trusted_devices/${detectedDevice.deviceId}`)
+                        );
+                        const savedData = savedDevSnap.val() || {};
+                        const fbComputer = String(savedData.computerName || '').trim();
+                        if (!resolvedComputerName && fbComputer && !isGenericDeviceLabel(fbComputer)) {
+                            resolvedComputerName = fbComputer;
+                        }
+                        const fbIp = normalizeIpAddress(savedData.ipAddress || '');
+                        if (!isPrivateLanIp(resolvedIpAddress) && isPrivateLanIp(fbIp)) {
+                            resolvedIpAddress = fbIp;
+                            saveIpAddress(fbIp);
+                        }
+                    } catch {
+                        // Ignore RTDB lookup fallback
                     }
                 }
-            } catch {
-                // Keep existing state if public rules not yet published
-            }
-
-            const creds =
-                rawCreds &&
-                rawCreds.username &&
-                rawCreds.username === latestFirebaseCreds.username
-                    ? latestFirebaseCreds
-                    : rawCreds || latestFirebaseCreds;
-
-            const signedEmail = await authenticateAccount(creds.username, creds.password);
-            const detectedDevice = await detectAccurateDeviceInfo();
-            const dest = isAdmin2Email(signedEmail) ? '/' : '/job-search';
-
-            let resolvedComputerName = detectedDevice?.computerName || '';
-            let resolvedIpAddress = normalizeIpAddress(detectedDevice?.ipAddress || '');
-            if (detectedDevice?.deviceId && ((!resolvedComputerName && detectedDevice?.deviceType === 'desktop') || !isPrivateLanIp(resolvedIpAddress))) {
-                try {
-                    const savedDevSnap = await get(ref(db, `hospital_trusted_devices/${detectedDevice.deviceId}`));
-                    const savedData = savedDevSnap.val() || {};
-                    const fbComputer = String(savedData.computerName || '').trim();
-                    if (!resolvedComputerName && fbComputer && !isGenericDeviceLabel(fbComputer)) {
-                        resolvedComputerName = fbComputer;
-                    }
-                    const fbIp = normalizeIpAddress(savedData.ipAddress || '');
-                    if (!isPrivateLanIp(resolvedIpAddress) && isPrivateLanIp(fbIp)) {
-                        resolvedIpAddress = fbIp;
-                        saveIpAddress(fbIp);
-                    }
-                } catch {
-                    // Ignore RTDB lookup fallback
+                if (detectedDevice?.deviceType === 'desktop' && !resolvedComputerName) {
+                    resolvedComputerName = getAutoFallbackComputerName(detectedDevice.deviceId);
                 }
-            }
-            if (detectedDevice?.deviceType === 'desktop' && !resolvedComputerName) {
-                resolvedComputerName = getAutoFallbackComputerName(detectedDevice.deviceId);
-            }
-            const finalDevice = resolvedIpAddress && resolvedIpAddress !== detectedDevice?.ipAddress
-                ? { ...detectedDevice, ipAddress: resolvedIpAddress }
-                : detectedDevice;
+                const finalDevice =
+                    resolvedIpAddress && resolvedIpAddress !== detectedDevice?.ipAddress
+                        ? { ...detectedDevice, ipAddress: resolvedIpAddress }
+                        : detectedDevice;
 
-            const existingFormatted =
-                detectedDevice?.userName && validateThaiOperatorName(detectedDevice.userName).valid
-                    ? autoFormatThaiFullName(detectedDevice.userName)
-                    : '';
-            setFullNameInput(existingFormatted);
-            setSelectedPartnerId('');
-            setComputerNameInput(resolvedComputerName);
-            setMobileBrandInput(
-                detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : ''
-            );
-            setMacAddressInput(detectedDevice?.macAddress || '');
-            setConfirmError('');
-            setOperatorBlock(getOperatorBlockState());
-            setAutoLoginState({
-                active: true,
-                company: null,
-                partnerId: creds.username.toUpperCase(),
-                partnerName: 'กรุณายืนยันชื่อผู้ใช้งานก่อนเลือกบริษัท',
-                statusText: 'เราได้ทำการบันทึกอุปกรณ์ที่คุณใช้ Login',
-                device: finalDevice,
-                dest,
-                success: true
-            });
-            setShowPartnerModal(false);
-        } catch (err) {
-            console.error('QR auto-login gate error:', err);
-            setError(err?.message || 'ไม่สามารถเข้าสู่ระบบอัตโนมัติได้');
-            setShowErrorModal(true);
-        }
+                if (qrGateSessionRef.current !== sessionId) {
+                    return null;
+                }
+
+                qrGateReadyDeviceRef.current = finalDevice;
+                setComputerNameInput((prev) => prev || resolvedComputerName);
+                setMobileBrandInput((prev) =>
+                    prev || (detectedDevice?.deviceType !== 'desktop' ? (detectedDevice?.deviceBrand || '') : '')
+                );
+                setMacAddressInput((prev) => prev || detectedDevice?.macAddress || '');
+                setAutoLoginState((prev) =>
+                    prev.active
+                        ? {
+                              ...prev,
+                              device: finalDevice,
+                              dest,
+                          }
+                        : prev
+                );
+                return { finalDevice, dest };
+            } catch (err) {
+                if (qrGateSessionRef.current !== sessionId) {
+                    return null;
+                }
+                console.error('QR auto-login gate error:', err);
+                setAutoLoginState((prev) => ({ ...prev, active: false }));
+                setError(err?.message || 'ไม่สามารถเข้าสู่ระบบอัตโนมัติได้');
+                setShowErrorModal(true);
+                throw err;
+            }
+        })();
+
+        qrGateInitPromiseRef.current = initPromise;
+        return initPromise.catch(() => null);
     }
 
     useEffect(() => {
@@ -760,26 +830,31 @@ export default function Login() {
             return;
         }
 
-        const cleanComputerName = isDesktop
-            ? (computerNameInput || dev?.computerName || getAutoFallbackComputerName(dev?.deviceId)).trim()
-            : '';
-
-        const cleanMac = normalizeMacAddress(macAddressInput || dev?.macAddress || '');
-
         clearOperatorBlock();
         setOperatorBlock({ blocked: false, until: 0, remainingMs: 0, strikes: 0 });
         setConfirmError('');
         setConfirmingDevice(true);
         try {
+            // Ensure background QR auth finished before writing trusted device
+            let readyInfo = null;
+            if (qrGateInitPromiseRef.current) {
+                readyInfo = await qrGateInitPromiseRef.current;
+            }
+            const latestDev = readyInfo?.finalDevice || qrGateReadyDeviceRef.current || dev;
+            const resolvedComputer = isDesktop
+                ? (computerNameInput || latestDev?.computerName || getAutoFallbackComputerName(latestDev?.deviceId)).trim()
+                : '';
+            const resolvedMac = normalizeMacAddress(macAddressInput || latestDev?.macAddress || '');
+
             selectPartnerCompany(activeCompany);
             await trustCurrentDevice(activeCompany, {
                 userName: nameCheck.cleanName,
-                computerName: cleanComputerName,
-                macAddress: cleanMac,
-                ipAddress: dev?.ipAddress || '',
+                computerName: resolvedComputer,
+                macAddress: resolvedMac,
+                ipAddress: latestDev?.ipAddress || '',
                 deviceBrand: cleanBrand,
             });
-            navigate(autoLoginState.dest || '/job-search', { replace: true });
+            navigate(readyInfo?.dest || autoLoginState.dest || '/job-search', { replace: true });
         } catch (err) {
             console.error('Device confirm error:', err);
             setConfirmError(err?.message || 'ไม่สามารถบันทึกข้อมูลอุปกรณ์เข้าฐานข้อมูลได้ กรุณาลองอีกครั้ง');
@@ -789,6 +864,7 @@ export default function Login() {
     }
 
     function handleOpenQrPartnerLogin() {
+        if (autoLoginState.active) return;
         setPendingQrCreds(firebaseQrCreds);
         startQrDeviceGateFirst(firebaseQrCreds);
     }
@@ -1389,8 +1465,11 @@ export default function Login() {
                         <button
                             type="button"
                             onClick={() => {
+                                qrGateSessionRef.current += 1;
+                                qrGateInitPromiseRef.current = null;
                                 setConfirmError('');
                                 setAutoLoginState((prev) => ({ ...prev, active: false }));
+                                logout().catch(() => {});
                                 setShowRetryQrNotice(true);
                                 if (retryNoticeTimeoutRef.current) {
                                     clearTimeout(retryNoticeTimeoutRef.current);
@@ -1405,9 +1484,9 @@ export default function Login() {
                                 width: '100%',
                                 padding: '9px 12px',
                                 borderRadius: '11px',
-                                background: 'rgba(255,255,255,0.94)',
+                                background: 'linear-gradient(135deg, #2e1065 0%, #4c1d95 55%, #3b0764 100%)',
                                 border: 0,
-                                color: '#0b3d5c',
+                                color: '#fde047',
                                 fontSize: '0.84rem',
                                 fontWeight: 800,
                                 cursor: 'pointer',
@@ -1415,6 +1494,7 @@ export default function Login() {
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: '8px',
+                                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.18)',
                             }}
                         >
                             <span>← กลับหน้า QR Login โรงพยาบาล</span>
@@ -1430,11 +1510,11 @@ export default function Login() {
                     position: 'relative',
                     maxWidth: '470px',
                     padding: '1.85rem 1.85rem 1.75rem',
-                    border: '1.5px solid transparent',
+                    border: '2px solid transparent',
                     background:
-                        'linear-gradient(170deg, rgba(255, 255, 255, 0.98) 0%, rgba(247, 254, 250, 0.96) 100%) padding-box, linear-gradient(145deg, #6ee7b7 0%, #22c55e 32%, #10b981 66%, #4ade80 100%) border-box',
+                        'linear-gradient(170deg, rgba(255, 255, 255, 0.99) 0%, rgba(255, 251, 235, 0.96) 100%) padding-box, linear-gradient(135deg, #f97316 0%, #facc15 30%, #fb923c 62%, #f59e0b 84%, #fde047 100%) border-box',
                     boxShadow:
-                        '0 22px 48px -14px rgba(16, 185, 129, 0.34), 0 6px 16px -4px rgba(34, 197, 94, 0.24), 0 0 0 1px rgba(34, 197, 94, 0.22), 0 0 14px rgba(34, 197, 94, 0.32), inset 0 1.5px 2px rgba(255, 255, 255, 0.98), inset 0 -1.5px 3px rgba(34, 197, 94, 0.14)',
+                        '0 22px 48px -14px rgba(249, 115, 22, 0.34), 0 6px 18px -4px rgba(245, 158, 11, 0.28), 0 0 0 1px rgba(249, 115, 22, 0.24), 0 0 16px rgba(250, 204, 21, 0.36), inset 0 1.5px 2px rgba(255, 255, 255, 0.98), inset 0 -1.5px 3px rgba(249, 115, 22, 0.16)',
                 }}
             >
                 {/* 2. Large Luxury QR Code Showcase at Top (Primary Entry for Partner Companies) */}
@@ -1833,7 +1913,10 @@ export default function Login() {
                                     disabled={staffIpLock.locked || loading}
                                     placeholder="User"
                                     className="login-input"
+                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกรหัสผู้ดูแลระบบ')}
+                                    onInput={(e) => e.target.setCustomValidity('')}
                                     onChange={(e) => {
+                                        e.target.setCustomValidity('');
                                         if (revokedNotice) setRevokedNotice('');
                                         handleInputChange(e);
                                     }}
@@ -1850,7 +1933,12 @@ export default function Login() {
                                     placeholder="Password"
                                     className="login-input"
                                     style={{ paddingRight: '40px' }}
-                                    onChange={handleInputChange}
+                                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกรหัสผู้ดูแลระบบ')}
+                                    onInput={(e) => e.target.setCustomValidity('')}
+                                    onChange={(e) => {
+                                        e.target.setCustomValidity('');
+                                        handleInputChange(e);
+                                    }}
                                 />
                                 <button
                                     type="button"

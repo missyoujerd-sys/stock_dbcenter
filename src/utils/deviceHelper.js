@@ -894,7 +894,7 @@ async function fetchLocalSystemDeviceInfo() {
 
   if (isLocalOrLanHost) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 1200);
     try {
       const res = await fetch('/api/system-device-info', {
         cache: 'no-store',
@@ -922,39 +922,43 @@ async function fetchLocalSystemDeviceInfo() {
     }
   }
 
-  // 3. Local Windows Hospital Device Agent on loopback (works even from public HTTPS like Vercel!)
-  for (const agentUrl of [
+  // 3. Local Windows Hospital Device Agent on loopback (probe both in parallel with tight 450ms timeout)
+  const agentUrls = [
     'http://127.0.0.1:47891/api/system-device-info',
     'http://localhost:47891/api/system-device-info',
-  ]) {
+  ];
+  const probeAgent = async (agentUrl) => {
     const agentController = new AbortController();
-    const agentTimer = setTimeout(() => agentController.abort(), 950);
+    const agentTimer = setTimeout(() => agentController.abort(), 450);
     try {
       const res = await fetch(agentUrl, {
         cache: 'no-store',
         signal: agentController.signal,
       });
-      if (res.ok) {
-        const json = await res.json();
-        const resolvedName = (json?.hostname || json?.computerName || '').trim();
-        const resolvedMac = normalizeMacAddress(json?.macAddress || '');
-        const resolvedIp = normalizeIpAddress(json?.ipAddress || '');
-        if (json?.available && (resolvedName || resolvedMac || resolvedIp)) {
-          return {
-            ...json,
-            computerName: resolvedName,
-            macAddress: resolvedMac,
-            ipAddress: resolvedIp,
-            source: json.source || 'local-agent',
-          };
-        }
+      if (!res.ok) return null;
+      const json = await res.json();
+      const resolvedName = (json?.hostname || json?.computerName || '').trim();
+      const resolvedMac = normalizeMacAddress(json?.macAddress || '');
+      const resolvedIp = normalizeIpAddress(json?.ipAddress || '');
+      if (json?.available && (resolvedName || resolvedMac || resolvedIp)) {
+        return {
+          ...json,
+          computerName: resolvedName,
+          macAddress: resolvedMac,
+          ipAddress: resolvedIp,
+          source: json.source || 'local-agent',
+        };
       }
+      return null;
     } catch {
-      // Local agent not installed/running on this PC
+      return null;
     } finally {
       clearTimeout(agentTimer);
     }
-  }
+  };
+  const agentResults = await Promise.all(agentUrls.map(probeAgent));
+  const foundAgent = agentResults.find(Boolean);
+  if (foundAgent) return foundAgent;
 
   return null;
 }
@@ -1070,30 +1074,33 @@ export async function fetchAccurateIpAddress(localOs = null) {
 
   if (typeof window === 'undefined') return '';
 
-  const webRtcIp = await detectWebRtcLanIp(600);
-  if (webRtcIp) {
-    saveIpAddress(webRtcIp);
-    return webRtcIp;
-  }
-
   const savedLanIp = getSavedIpAddress();
   if (savedLanIp && isPrivateLanIp(savedLanIp)) {
     return savedLanIp;
   }
 
-  const edgeJson = await fetchJsonWithTimeout('/api/client-ip', 1500);
+  // Probe WebRTC LAN IP and Vercel Edge IP in parallel for minimal latency
+  const [webRtcIp, edgeJson] = await Promise.all([
+    detectWebRtcLanIp(350),
+    fetchJsonWithTimeout('/api/client-ip', 1000),
+  ]);
+
+  if (webRtcIp) {
+    saveIpAddress(webRtcIp);
+    return webRtcIp;
+  }
+
   const edgeIp = normalizeIpAddress(edgeJson?.ipAddress || edgeJson?.ip || '');
   if (edgeIp) {
     saveIpAddress(edgeIp);
     return edgeIp;
   }
 
-  for (const endpoint of [
-    'https://api.ipify.org?format=json',
-    'https://api4.ipify.org?format=json',
-    'https://api64.ipify.org?format=json',
-  ]) {
-    const json = await fetchJsonWithTimeout(endpoint, 1800);
+  const ipifyResults = await Promise.all([
+    fetchJsonWithTimeout('https://api.ipify.org?format=json', 1200),
+    fetchJsonWithTimeout('https://api4.ipify.org?format=json', 1200),
+  ]);
+  for (const json of ipifyResults) {
     const ip = normalizeIpAddress(json?.ip || '');
     if (ip) {
       saveIpAddress(ip);
@@ -1104,6 +1111,11 @@ export async function fetchAccurateIpAddress(localOs = null) {
   return '';
 }
 
+let cachedAccurateDevice = null;
+let cachedAccurateDeviceAt = 0;
+let inflightAccurateDevicePromise = null;
+const ACCURATE_DEVICE_CACHE_TTL_MS = 30000;
+
 /**
  * High-accuracy async detector combining:
  * 1) Local OS Computer Name, Physical MAC Address & Windows build (when running locally / LAN / Electron)
@@ -1111,80 +1123,108 @@ export async function fetchAccurateIpAddress(localOs = null) {
  * 3) Accurate IP Address (LAN IP from local OS/agent or Public IP from Vercel Edge / ipify)
  */
 export async function detectAccurateDeviceInfo() {
-  const base = getDeviceInfo();
+  const now = Date.now();
+  if (cachedAccurateDevice && now - cachedAccurateDeviceAt < ACCURATE_DEVICE_CACHE_TTL_MS) {
+    return {
+      ...cachedAccurateDevice,
+      userName: getSavedOperatorName(),
+      lastLogin: new Date().toISOString(),
+    };
+  }
+  if (inflightAccurateDevicePromise) {
+    const shared = await inflightAccurateDevicePromise;
+    return {
+      ...shared,
+      userName: getSavedOperatorName(),
+      lastLogin: new Date().toISOString(),
+    };
+  }
 
-  const [localOs, hints] = await Promise.all([
-    fetchLocalSystemDeviceInfo(),
-    (async () => {
-      try {
-        if (
-          typeof navigator !== 'undefined' &&
-          navigator.userAgentData &&
-          typeof navigator.userAgentData.getHighEntropyValues === 'function'
-        ) {
-          return await navigator.userAgentData.getHighEntropyValues([
-            'model',
-            'platform',
-            'platformVersion',
-            'architecture',
-            'bitness',
-          ]);
+  inflightAccurateDevicePromise = (async () => {
+    const base = getDeviceInfo();
+
+    const [localOs, hints] = await Promise.all([
+      fetchLocalSystemDeviceInfo(),
+      (async () => {
+        try {
+          if (
+            typeof navigator !== 'undefined' &&
+            navigator.userAgentData &&
+            typeof navigator.userAgentData.getHighEntropyValues === 'function'
+          ) {
+            return await navigator.userAgentData.getHighEntropyValues([
+              'model',
+              'platform',
+              'platformVersion',
+              'architecture',
+              'bitness',
+            ]);
+          }
+        } catch {
+          // Ignore
         }
-      } catch {
-        // Ignore
-      }
-      return null;
-    })(),
-  ]);
+        return null;
+      })(),
+    ]);
 
-  const specs = parseDeviceSpecs(base.userAgent, base.platform, hints, localOs);
-  const detectedComputerName = (localOs?.computerName || '').trim();
-  const savedComputerName = getSavedComputerName();
-  const computerName = detectedComputerName || savedComputerName || '';
-  if (detectedComputerName) {
-    saveLockedComputerName(detectedComputerName);
+    const specs = parseDeviceSpecs(base.userAgent, base.platform, hints, localOs);
+    const detectedComputerName = (localOs?.computerName || '').trim();
+    const savedComputerName = getSavedComputerName();
+    const computerName = detectedComputerName || savedComputerName || '';
+    if (detectedComputerName) {
+      saveLockedComputerName(detectedComputerName);
+    }
+
+    const detectedMacAddress = normalizeMacAddress(localOs?.macAddress || '');
+    const savedMacAddress = getSavedMacAddress();
+    const macAddress = detectedMacAddress || savedMacAddress || '';
+    if (detectedMacAddress) {
+      saveLockedMacAddress(detectedMacAddress);
+    }
+
+    const detectedIpAddress = await fetchAccurateIpAddress(localOs);
+    const savedIpAddress = getSavedIpAddress();
+    const ipAddress = detectedIpAddress || savedIpAddress || '';
+    if (detectedIpAddress) {
+      saveIpAddress(detectedIpAddress);
+    }
+
+    const savedMobileBrand = getSavedMobileBrand();
+    const resolvedMobileBrand = specs.deviceType !== 'desktop'
+      ? (specs.deviceBrand || savedMobileBrand || '')
+      : specs.deviceBrand;
+    if (specs.deviceType !== 'desktop' && specs.deviceBrand) {
+      saveMobileBrand(specs.deviceBrand);
+    }
+    const resolvedAccurateName = specs.deviceType !== 'desktop'
+      ? (resolvedMobileBrand || specs.osName || 'Mobile')
+      : specs.accurateDeviceName;
+
+    const result = {
+      ...base,
+      ...specs,
+      deviceBrand: resolvedMobileBrand,
+      accurateDeviceName: resolvedAccurateName,
+      userName: getSavedOperatorName(),
+      computerName,
+      computerNameAuto: Boolean(detectedComputerName),
+      macAddress,
+      macAddressAuto: Boolean(detectedMacAddress),
+      ipAddress,
+      ipAddressAuto: Boolean(detectedIpAddress),
+      hostname: localOs?.hostname || '',
+      domain: localOs?.domain || '',
+      friendlyName: resolvedAccurateName,
+      lastLogin: new Date().toISOString(),
+    };
+    cachedAccurateDevice = result;
+    cachedAccurateDeviceAt = Date.now();
+    return result;
+  })();
+
+  try {
+    return await inflightAccurateDevicePromise;
+  } finally {
+    inflightAccurateDevicePromise = null;
   }
-
-  const detectedMacAddress = normalizeMacAddress(localOs?.macAddress || '');
-  const savedMacAddress = getSavedMacAddress();
-  const macAddress = detectedMacAddress || savedMacAddress || '';
-  if (detectedMacAddress) {
-    saveLockedMacAddress(detectedMacAddress);
-  }
-
-  const detectedIpAddress = await fetchAccurateIpAddress(localOs);
-  const savedIpAddress = getSavedIpAddress();
-  const ipAddress = detectedIpAddress || savedIpAddress || '';
-  if (detectedIpAddress) {
-    saveIpAddress(detectedIpAddress);
-  }
-
-  const savedMobileBrand = getSavedMobileBrand();
-  const resolvedMobileBrand = specs.deviceType !== 'desktop'
-    ? (specs.deviceBrand || savedMobileBrand || '')
-    : specs.deviceBrand;
-  if (specs.deviceType !== 'desktop' && specs.deviceBrand) {
-    saveMobileBrand(specs.deviceBrand);
-  }
-  const resolvedAccurateName = specs.deviceType !== 'desktop'
-    ? (resolvedMobileBrand || specs.osName || 'Mobile')
-    : specs.accurateDeviceName;
-
-  return {
-    ...base,
-    ...specs,
-    deviceBrand: resolvedMobileBrand,
-    accurateDeviceName: resolvedAccurateName,
-    userName: getSavedOperatorName(),
-    computerName,
-    computerNameAuto: Boolean(detectedComputerName),
-    macAddress,
-    macAddressAuto: Boolean(detectedMacAddress),
-    ipAddress,
-    ipAddressAuto: Boolean(detectedIpAddress),
-    hostname: localOs?.hostname || '',
-    domain: localOs?.domain || '',
-    friendlyName: resolvedAccurateName,
-    lastLogin: new Date().toISOString(),
-  };
 }
