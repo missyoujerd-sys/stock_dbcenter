@@ -15,6 +15,10 @@
             ".write": "auth != null",
             ".indexOn": ["lastLogin", "lastLoginTimestamp", "lastLoginDate", "partnerId", "macAddress", "userName", "createdAt"]
         },
+        "hospital_revoked_devices": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+        },
         "hospital_device_notifications": {
             ".read": "auth != null",
             ".write": "auth != null",

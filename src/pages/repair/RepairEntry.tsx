@@ -19,6 +19,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import SignaturePad from '../../components/SignaturePad';
+import { OFFICER_NAMES } from '../../data/officerNames';
 
 
 // ---- Shared constants ----
@@ -887,20 +888,9 @@ export default function RepairEntry() {
           </div>
 
           <datalist id="officer-names-list">
-            <option value="จันทกานต์ จันทร์ตาใหม่" />
-            <option value="ฉันทวัฒน์ สุทธิพงษ์" />
-            <option value="ณรงค์ รวมสุข" />
-            <option value="ณัฐวุฒิ อินต๊ะผัด" />
-            <option value="ทรงกลด สิงห์สันต์" />
-            <option value="ธนากร ลุงหม่อง" />
-            <option value="บรรเจิด สลักพิศพักตร์" />
-            <option value="พัชชามาศ กาแก้ว" />
-            <option value="ภาณุพงศ์ เชื่อมชิต" />
-            <option value="มนตรี เครือซุย" />
-            <option value="รสริน อุทิศเวทศักดิ์" />
-            <option value="ศิวาพร ยอดเมือง" />
-            <option value="อณุศักดิ์ เวียงนาค" />
-            <option value="อาจารีย์ โสภากร" />
+            {OFFICER_NAMES.map((name) => (
+              <option key={name} value={name} />
+            ))}
           </datalist>
 
           {/* ── Submit ── */}
