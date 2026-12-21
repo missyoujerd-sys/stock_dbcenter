@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
@@ -11,6 +12,7 @@ import {
   Laptop,
   Loader2,
   Lock,
+  LogOut,
   Smartphone,
   Square,
   Trash2,
@@ -55,11 +57,17 @@ function formatThaiDateTime(iso) {
 /**
  * Hospital Admin Real-Time Device Registration Notification Center & Central Registry Modal.
  */
-export default function HospitalDeviceNotifications({ enableToast = false }) {
+export default function HospitalDeviceNotifications({
+  enableToast = false,
+  standalone = false,
+  initialTab = 'alerts',
+}) {
   const {
     currentUser,
     isAdmin_2,
+    isDeviceCenterOnly,
     deviceInfo,
+    logout,
     subscribeDeviceNotifications,
     subscribeHospitalDevices,
     subscribeDeviceAccessLogs,
@@ -71,14 +79,19 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
     clearAllDeviceAccessLogs,
     revokeTrustedDevice,
   } = useAuth();
+  const navigate = useNavigate();
+
+  const canViewCenter = Boolean(currentUser && (isAdmin_2 || isDeviceCenterOnly));
+  const canClearMessages = Boolean(currentUser && isAdmin_2);
 
   const [notifications, setNotifications] = useState([]);
   const [hospitalDevices, setHospitalDevices] = useState([]);
   const [accessLogs, setAccessLogs] = useState([]);
   const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('alerts');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [liveToast, setLiveToast] = useState(null);
   const [revokingId, setRevokingId] = useState(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [selectedAlertIds, setSelectedAlertIds] = useState([]);
   const [selectedLogIds, setSelectedLogIds] = useState([]);
   const [confirmClear, setConfirmClear] = useState(null); // { target: 'alerts' | 'logs', mode: 'selected' | 'all', ids?: string[] }
@@ -97,7 +110,7 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
   };
 
   useEffect(() => {
-    if (!currentUser || !isAdmin_2) return undefined;
+    if (!canViewCenter) return undefined;
 
     const unsubNotifs = subscribeDeviceNotifications((items) => {
       setNotifications(items);
@@ -140,7 +153,7 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     };
-  }, [currentUser, isAdmin_2, enableToast, subscribeDeviceNotifications, subscribeHospitalDevices, subscribeDeviceAccessLogs]);
+  }, [canViewCenter, enableToast, subscribeDeviceNotifications, subscribeHospitalDevices, subscribeDeviceAccessLogs]);
 
   const unreadIds = useMemo(
     () => notifications.filter((n) => !n.read).map((n) => n.id),
@@ -243,83 +256,29 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
     }
   };
 
-  if (!currentUser || !isAdmin_2) return null;
+  const handleStandaloneLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch {
+      navigate('/login', { replace: true });
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
-  return (
+  if (!canViewCenter) return null;
+
+  const panelCard = (
     <>
-      {/* Bell Trigger Button in Admin Header */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="แจ้งเตือนการยืนยันอุปกรณ์และฐานข้อมูลอุปกรณ์ ร.พ."
-        className="relative inline-flex items-center justify-center p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/45 shadow-sm transition-all cursor-pointer shrink-0"
-      >
-        <Bell size={18} className={unreadCount > 0 ? 'animate-bounce' : ''} />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[19px] h-[19px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-md">
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
-        )}
-      </button>
-
-      {/* Real-Time Floating Toast Alert (Mounted once via enableToast) */}
-      {enableToast && liveToast && typeof document !== 'undefined' && createPortal(
-        <div
-          onClick={() => {
-            markDeviceNotificationRead(liveToast.id);
-            setLiveToast(null);
-            setActiveTab('alerts');
-            setOpen(true);
-          }}
-          className="fixed top-20 right-4 z-[2400] w-[min(360px,calc(100vw-24px))] rounded-2xl p-[1.5px] bg-gradient-to-r from-amber-300 via-emerald-400 to-sky-400 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.65)] cursor-pointer font-['Prompt'] animate-in slide-in-from-right duration-300"
-        >
-          <div className="rounded-[14px] bg-gradient-to-r from-[#091e3a] via-[#123868] to-[#0b3d2e] p-3.5 text-white flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white p-1 border-2 border-amber-300 shrink-0 flex items-center justify-center">
-              <img src="/โลโก้ ร.พ.png" alt="ร.พ.นครพิงค์" className="w-full h-full object-contain" />
-            </div>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-black text-amber-300 flex items-center gap-1">
-                  <Bell size={12} />
-                  อุปกรณ์ใหม่ยืนยันเข้าใช้งาน!
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setLiveToast(null);
-                  }}
-                  className="text-slate-300 hover:text-white border-0 bg-transparent p-0 cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <div className="text-xs font-black text-white truncate">
-                <span className="font-mono text-amber-200 mr-1.5">{liveToast.partnerId}</span>
-                {liveToast.partnerName}
-              </div>
-              <div className="text-[11px] font-bold text-emerald-300 truncate">
-                {liveToast.userName ? `ผู้ใช้งาน: ${liveToast.userName} • ` : ''}{liveToast.deviceName}{liveToast.osName ? ` (${liveToast.osName})` : ''}
-              </div>
-              <div className="text-[10px] text-slate-300">
-                บันทึกเข้าฐานข้อมูล ร.พ. แล้ว • {formatThaiDateTime(liveToast.createdAt)}
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Hospital Device Alerts & Central Database Registry Modal */}
-      {open && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[2360] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-5 font-['Prompt']"
-          onClick={handleCloseModal}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl border-2 border-amber-300/80 dark:border-slate-700 overflow-hidden max-h-[90dvh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
+    <div
+      className={`bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl border-2 border-amber-300/80 dark:border-slate-700 overflow-hidden flex flex-col ${
+        standalone ? 'h-[92dvh] sm:h-[90dvh]' : 'max-h-[90dvh]'
+      }`}
+      onClick={(e) => e.stopPropagation()}
+    >
             {/* Header */}
             <div className="bg-gradient-to-r from-[#091e3a] via-[#123868] to-[#0b3d2e] px-5 py-4 border-b-2 border-amber-400 text-white flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -335,14 +294,27 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={isClearing}
-                onClick={handleCloseModal}
-                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer shrink-0 disabled:opacity-50"
-              >
-                <X size={18} />
-              </button>
+              {standalone ? (
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={handleStandaloneLogout}
+                  title="ออกจากระบบ"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-100 border border-rose-300/40 text-xs font-black cursor-pointer shrink-0 transition-all disabled:opacity-50"
+                >
+                  {loggingOut ? <Loader2 size={15} className="animate-spin" /> : <LogOut size={15} />}
+                  <span className="hidden sm:inline">ออกจากระบบ</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isClearing}
+                  onClick={handleCloseModal}
+                  className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <X size={18} />
+                </button>
+              )}
             </div>
 
             {/* Tabs + Admin Action Toolbar */}
@@ -391,22 +363,24 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                 </button>
               </div>
 
-              {isAdmin_2 && activeTab === 'alerts' && notifications.length > 0 && (
+              {activeTab === 'alerts' && (canClearMessages ? notifications.length > 0 : unreadCount > 0) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isClearing}
-                      onClick={toggleAllAlerts}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black cursor-pointer transition-all disabled:opacity-50 ${
-                        allAlertsSelected
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {allAlertsSelected ? <CheckSquare size={13} /> : <Square size={13} />}
-                      <span>{allAlertsSelected ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}</span>
-                    </button>
+                    {canClearMessages && (
+                      <button
+                        type="button"
+                        disabled={isClearing}
+                        onClick={toggleAllAlerts}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black cursor-pointer transition-all disabled:opacity-50 ${
+                          allAlertsSelected
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {allAlertsSelected ? <CheckSquare size={13} /> : <Square size={13} />}
+                        <span>{allAlertsSelected ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}</span>
+                      </button>
+                    )}
 
                     {unreadCount > 0 && (
                       <button
@@ -420,49 +394,51 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                       </button>
                     )}
 
-                    {activeSelectedAlertIds.length > 0 && (
+                    {canClearMessages && activeSelectedAlertIds.length > 0 && (
                       <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 px-1">
                         เลือกแล้ว {activeSelectedAlertIds.length}/{notifications.length}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isClearing || activeSelectedAlertIds.length === 0}
-                      onClick={() =>
-                        setConfirmClear({
-                          target: 'alerts',
-                          mode: 'selected',
-                          ids: [...activeSelectedAlertIds],
-                        })
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white border border-rose-600 text-[11px] font-black cursor-pointer shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <Trash2 size={13} />
-                      <span>เคลียร์ที่เลือก ({activeSelectedAlertIds.length})</span>
-                    </button>
+                  {canClearMessages && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isClearing || activeSelectedAlertIds.length === 0}
+                        onClick={() =>
+                          setConfirmClear({
+                            target: 'alerts',
+                            mode: 'selected',
+                            ids: [...activeSelectedAlertIds],
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white border border-rose-600 text-[11px] font-black cursor-pointer shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 size={13} />
+                        <span>เคลียร์ที่เลือก ({activeSelectedAlertIds.length})</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      disabled={isClearing}
-                      onClick={() =>
-                        setConfirmClear({
-                          target: 'alerts',
-                          mode: 'all',
-                        })
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-[11px] font-black cursor-pointer transition-all disabled:opacity-50"
-                    >
-                      <Trash2 size={13} />
-                      <span>เคลียร์ทั้งหมด</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        disabled={isClearing}
+                        onClick={() =>
+                          setConfirmClear({
+                            target: 'alerts',
+                            mode: 'all',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-[11px] font-black cursor-pointer transition-all disabled:opacity-50"
+                      >
+                        <Trash2 size={13} />
+                        <span>เคลียร์ทั้งหมด</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {isAdmin_2 && activeTab === 'logs' && accessLogs.length > 0 && (
+              {canClearMessages && activeTab === 'logs' && accessLogs.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -556,6 +532,10 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                       <div
                         key={n.id}
                         onClick={() => {
+                          if (!canClearMessages) {
+                            if (!n.read) markDeviceNotificationRead(n.id);
+                            return;
+                          }
                           if (activeSelectedAlertIds.length > 0 || n.read) {
                             toggleAlertSelection(n.id);
                           } else {
@@ -563,30 +543,32 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                           }
                         }}
                         className={`rounded-2xl p-3.5 border transition-all cursor-pointer flex items-start gap-3 ${
-                          isSelected
+                          canClearMessages && isSelected
                             ? 'bg-rose-50/85 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/50 ring-2 ring-rose-400/50 shadow-xs'
                             : !n.read
                               ? 'bg-amber-50/90 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40 shadow-xs'
                               : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={isSelected}
-                          aria-label={`เลือกข้อความแจ้งเตือน ${n.partnerName || n.partnerId || ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleAlertSelection(n.id);
-                          }}
-                          className={`mt-2 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
-                              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 hover:border-rose-400'
-                          }`}
-                        >
-                          {isSelected && <Check size={13} strokeWidth={3} />}
-                        </button>
+                        {canClearMessages && (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={isSelected}
+                            aria-label={`เลือกข้อความแจ้งเตือน ${n.partnerName || n.partnerId || ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleAlertSelection(n.id);
+                            }}
+                            className={`mt-2 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all ${
+                              isSelected
+                                ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 hover:border-rose-400'
+                            }`}
+                          >
+                            {isSelected && <Check size={13} strokeWidth={3} />}
+                          </button>
+                        )}
                         <div
                           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                             !n.read
@@ -735,30 +717,36 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
                   return (
                     <div
                       key={log.id}
-                      onClick={() => toggleLogSelection(log.id)}
-                      className={`rounded-2xl p-3.5 border transition-all cursor-pointer flex items-start gap-3 ${
-                        isSelected
+                      onClick={() => {
+                        if (canClearMessages) toggleLogSelection(log.id);
+                      }}
+                      className={`rounded-2xl p-3.5 border transition-all flex items-start gap-3 ${
+                        canClearMessages ? 'cursor-pointer ' : ''
+                      }${
+                        canClearMessages && isSelected
                           ? 'bg-rose-50/85 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/50 ring-2 ring-rose-400/50 shadow-xs'
                           : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
                       }`}
                     >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={isSelected}
-                        aria-label={`เลือกประวัติเข้าใช้งาน ${log.partnerName || log.partnerId || ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLogSelection(log.id);
-                        }}
-                        className={`mt-2 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all ${
-                          isSelected
-                            ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
-                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 hover:border-rose-400'
-                        }`}
-                      >
-                        {isSelected && <Check size={13} strokeWidth={3} />}
-                      </button>
+                      {canClearMessages && (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={isSelected}
+                          aria-label={`เลือกประวัติเข้าใช้งาน ${log.partnerName || log.partnerId || ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleLogSelection(log.id);
+                          }}
+                          className={`mt-2 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all ${
+                            isSelected
+                              ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 hover:border-rose-400'
+                          }`}
+                        >
+                          {isSelected && <Check size={13} strokeWidth={3} />}
+                        </button>
+                      )}
                       <div className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center shrink-0">
                         {isMobile ? <Smartphone size={18} /> : <Laptop size={18} />}
                       </div>
@@ -909,6 +897,95 @@ export default function HospitalDeviceNotifications({ enableToast = false }) {
               </div>
             </div>
           )}
+    </>
+  );
+
+  const liveToastOverlay =
+    enableToast && liveToast && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            onClick={() => {
+              markDeviceNotificationRead(liveToast.id);
+              setLiveToast(null);
+              setActiveTab('alerts');
+              if (!standalone) setOpen(true);
+            }}
+            className="fixed top-20 right-4 z-[2400] w-[min(360px,calc(100vw-24px))] rounded-2xl p-[1.5px] bg-gradient-to-r from-amber-300 via-emerald-400 to-sky-400 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.65)] cursor-pointer font-['Prompt'] animate-in slide-in-from-right duration-300"
+          >
+            <div className="rounded-[14px] bg-gradient-to-r from-[#091e3a] via-[#123868] to-[#0b3d2e] p-3.5 text-white flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white p-1 border-2 border-amber-300 shrink-0 flex items-center justify-center">
+                <img src="/โลโก้ ร.พ.png" alt="ร.พ.นครพิงค์" className="w-full h-full object-contain" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-amber-300 flex items-center gap-1">
+                    <Bell size={12} />
+                    อุปกรณ์ใหม่ยืนยันเข้าใช้งาน!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLiveToast(null);
+                    }}
+                    className="text-slate-300 hover:text-white border-0 bg-transparent p-0 cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="text-xs font-black text-white truncate">
+                  <span className="font-mono text-amber-200 mr-1.5">{liveToast.partnerId}</span>
+                  {liveToast.partnerName}
+                </div>
+                <div className="text-[11px] font-bold text-emerald-300 truncate">
+                  {liveToast.userName ? `ผู้ใช้งาน: ${liveToast.userName} • ` : ''}{liveToast.deviceName}{liveToast.osName ? ` (${liveToast.osName})` : ''}
+                </div>
+                <div className="text-[10px] text-slate-300">
+                  บันทึกเข้าฐานข้อมูล ร.พ. แล้ว • {formatThaiDateTime(liveToast.createdAt)}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  if (standalone) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#071426] via-[#0d2240] to-[#08241d] flex items-center justify-center p-2.5 sm:p-5 font-['Prompt']">
+        {panelCard}
+        {liveToastOverlay}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {/* Bell Trigger Button in Admin Header */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="แจ้งเตือนการยืนยันอุปกรณ์และฐานข้อมูลอุปกรณ์ ร.พ."
+        className="relative inline-flex items-center justify-center p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/45 shadow-sm transition-all cursor-pointer shrink-0"
+      >
+        <Bell size={18} className={unreadCount > 0 ? 'animate-bounce' : ''} />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[19px] h-[19px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-md">
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
+      </button>
+
+      {/* Real-Time Floating Toast Alert (Mounted once via enableToast) */}
+      {liveToastOverlay}
+
+      {/* Hospital Device Alerts & Central Database Registry Modal */}
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[2360] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-5 font-['Prompt']"
+          onClick={handleCloseModal}
+        >
+          {panelCard}
         </div>,
         document.body
       )}

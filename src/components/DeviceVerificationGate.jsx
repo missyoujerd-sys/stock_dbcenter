@@ -37,6 +37,7 @@ import {
 import { ref, get } from 'firebase/database';
 import { db } from '../firebase';
 import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import { OFFICER_NAMES } from '../data/officerNames';
 
 /**
  * Compact locked-spec route guard shown when an authenticated user opens the app from an unverified device.
@@ -51,6 +52,10 @@ export function DeviceVerificationGate() {
       : [];
   const [firstNameInput, setFirstNameInput] = useState(initialSplit[0] || '');
   const [lastNameInput, setLastNameInput] = useState(initialSplit.slice(1).join(' ') || '');
+  const [selectedOfficerName, setSelectedOfficerName] = useState(() => {
+    const saved = (deviceInfo?.userName || '').trim();
+    return OFFICER_NAMES.includes(saved) ? saved : '';
+  });
   const [selectedPartnerId, setSelectedPartnerId] = useState(partnerCompany?.id || '');
   const [computerNameInput, setComputerNameInput] = useState(deviceInfo?.computerName || '');
   const [mobileBrandInput, setMobileBrandInput] = useState(
@@ -64,6 +69,7 @@ export function DeviceVerificationGate() {
   const [accessClock, setAccessClock] = useState(() => getAccessTimestampInfo());
   const firstNameInputRef = useRef(null);
   const lastNameInputRef = useRef(null);
+  const officerSelectRef = useRef(null);
   const partnerSelectRef = useRef(null);
   const submittingRef = useRef(false);
 
@@ -173,6 +179,10 @@ export function DeviceVerificationGate() {
             : [];
         setFirstNameInput(validSplit[0] || '');
         setLastNameInput(validSplit.slice(1).join(' ') || '');
+        const detectedOfficer = (info.userName || '').trim();
+        if (OFFICER_NAMES.includes(detectedOfficer)) {
+          setSelectedOfficerName((prev) => prev || detectedOfficer);
+        }
         setComputerNameInput(resolvedComputer);
         setMobileBrandInput(info.deviceType !== 'desktop' ? (info.deviceBrand || '') : '');
         setMacAddressInput(info.macAddress || '');
@@ -200,44 +210,59 @@ export function DeviceVerificationGate() {
   const isDesktop = accurateInfo?.deviceType === 'desktop';
   const isMobileOrTablet = !isDesktop;
   const lockedDeviceName = isMobileOrTablet
-    ? (`${firstNameInput} ${lastNameInput}`.trim() || accurateInfo?.userName || 'ผู้ใช้งานระบบ')
+    ? (isAdmin_2
+        ? (selectedOfficerName || accurateInfo?.userName || 'ผู้ดูแลระบบ')
+        : (`${firstNameInput} ${lastNameInput}`.trim() || accurateInfo?.userName || 'ผู้ใช้งานระบบ'))
     : (accurateInfo?.accurateDeviceName || deviceInfo.friendlyName);
 
   const handleTrustDevice = async (e) => {
     e.preventDefault();
     if (submitting || detecting) return;
-    const currentBlock = getOperatorBlockState();
-    if (currentBlock.blocked) {
-      setOperatorBlock(currentBlock);
-      setLocalError(`กรอกชื่อผู้ใช้งานไม่ถูกต้องหลายครั้ง กรุณารออีก ${formatCountdownMs(currentBlock.remainingMs)} นาที`);
-      return;
-    }
 
     const cleanBrand = isMobileOrTablet
       ? (accurateInfo?.deviceBrandAuto ? accurateInfo?.deviceBrand : (mobileBrandInput || accurateInfo?.deviceBrand || '').trim())
       : (accurateInfo?.deviceBrand || '');
 
-    const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
-    if (!nameCheck.valid) {
-      const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
-      setOperatorBlock(strikeResult);
-      if (strikeResult.blocked) {
-        setLocalError(
-          `ตรวจพบการกรอกชื่อไม่ถูกต้อง/ใส่มั่วครบ ${strikeResult.strikes} ครั้ง ระบบบล็อกชั่วคราว 5 นาที (${formatCountdownMs(strikeResult.remainingMs)})`
-        );
-      } else {
-        const remainInfo =
-          nameCheck.isGibberish && typeof strikeResult.remainingAttempts === 'number'
-            ? ` (ผิดซ้ำอีก ${strikeResult.remainingAttempts} ครั้งจะถูกบล็อก 5 นาที)`
-            : '';
-        setLocalError(`${nameCheck.reason}${remainInfo}`);
+    let resolvedOperatorName = '';
+    if (isAdmin_2) {
+      const cleanOfficer = selectedOfficerName.trim();
+      if (!cleanOfficer) {
+        setLocalError('กรุณาเลือกชื่อเจ้าหน้าที่ผู้เข้าใช้งาน *');
+        officerSelectRef.current?.focus();
+        return;
       }
-      if (nameCheck.field === 'last') {
-        lastNameInputRef.current?.focus();
-      } else {
-        firstNameInputRef.current?.focus();
+      resolvedOperatorName = cleanOfficer;
+    } else {
+      const currentBlock = getOperatorBlockState();
+      if (currentBlock.blocked) {
+        setOperatorBlock(currentBlock);
+        setLocalError(`กรอกชื่อผู้ใช้งานไม่ถูกต้องหลายครั้ง กรุณารออีก ${formatCountdownMs(currentBlock.remainingMs)} นาที`);
+        return;
       }
-      return;
+
+      const nameCheck = validateThaiFullNameParts(firstNameInput, lastNameInput);
+      if (!nameCheck.valid) {
+        const strikeResult = nameCheck.isGibberish ? recordInvalidOperatorAttempt() : getOperatorBlockState();
+        setOperatorBlock(strikeResult);
+        if (strikeResult.blocked) {
+          setLocalError(
+            `ตรวจพบการกรอกชื่อไม่ถูกต้อง/ใส่มั่วครบ ${strikeResult.strikes} ครั้ง ระบบบล็อกชั่วคราว 5 นาที (${formatCountdownMs(strikeResult.remainingMs)})`
+          );
+        } else {
+          const remainInfo =
+            nameCheck.isGibberish && typeof strikeResult.remainingAttempts === 'number'
+              ? ` (ผิดซ้ำอีก ${strikeResult.remainingAttempts} ครั้งจะถูกบล็อก 5 นาที)`
+              : '';
+          setLocalError(`${nameCheck.reason}${remainInfo}`);
+        }
+        if (nameCheck.field === 'last') {
+          lastNameInputRef.current?.focus();
+        } else {
+          firstNameInputRef.current?.focus();
+        }
+        return;
+      }
+      resolvedOperatorName = nameCheck.cleanName;
     }
 
     const activeCompany =
@@ -264,7 +289,7 @@ export function DeviceVerificationGate() {
         selectPartnerCompany(activeCompany);
       }
       await trustCurrentDevice(activeCompany, {
-        userName: nameCheck.cleanName,
+        userName: resolvedOperatorName,
         computerName: cleanComputerName,
         macAddress: cleanMac,
         ipAddress: accurateInfo?.ipAddress || '',
@@ -334,6 +359,8 @@ export function DeviceVerificationGate() {
                 <div className="text-center text-[#0b3d5c] font-black text-[13px] pb-2 border-b border-sky-900/15">
                   {previewCompany?.name
                     ? `${previewCompany.partnerId ? `${previewCompany.partnerId} • ` : ''}${previewCompany.name}`
+                    : isAdmin_2
+                    ? 'กรุณาเลือกชื่อเจ้าหน้าที่ผู้เข้าใช้งาน'
                     : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
                 </div>
               );
@@ -346,80 +373,135 @@ export function DeviceVerificationGate() {
               </span>
             </div>
 
-            {/* Mark 1: Mandatory Split Thai First Name | Last Name */}
-            <div className={`space-y-2 p-2.5 rounded-xl border ${
-              operatorBlock.blocked
-                ? 'bg-rose-50/95 border-rose-400'
-                : 'bg-sky-50/90 border-sky-600/25'
-            }`}>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label
-                  htmlFor="nkp-gate-first-name"
-                  className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
-                >
-                  <User size={13} className="text-sky-600 shrink-0" />
-                  <span>ชื่อ-สกุล ผู้ใช้งาน</span>
-                  <span className="text-rose-600 font-black text-sm leading-none">*</span>
-                </label>
-                <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                  * ใช้ชื่อ-สกุลภาษาไทย 
-                </span>
-              </div>
-              <div className={`flex items-stretch rounded-xl border overflow-hidden ${
-                operatorBlock.blocked
-                  ? 'bg-rose-50 border-rose-400 opacity-70'
-                  : localError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid
-                  ? 'bg-white border-rose-500'
-                  : 'bg-white border-sky-700/35 focus-within:border-sky-700'
+            {/* Mark 1: Staff Officer Selector (Admin/Staff Only) OR Split Thai First Name | Last Name (Partners) */}
+            {isAdmin_2 ? (
+              <div className={`space-y-2 p-2.5 rounded-xl border ${
+                localError && !selectedOfficerName
+                  ? 'bg-rose-50/95 border-rose-500'
+                  : 'bg-sky-50/90 border-sky-600/25'
               }`}>
-                <input
-                  ref={firstNameInputRef}
-                  id="nkp-gate-first-name"
-                  type="text"
-                  required
-                  disabled={operatorBlock.blocked || submitting}
-                  value={firstNameInput}
-                  onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                  onChange={(e) => {
-                    e.target.setCustomValidity('');
-                    setFirstNameInput(e.target.value);
-                    if (localError) setLocalError('');
-                  }}
-                  placeholder="ชื่อ (ไทย) *"
-                  autoComplete="given-name"
-                  className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
-                />
-                <div aria-hidden="true" className="w-[1.5px] bg-sky-700/25 my-1.5 shrink-0" />
-                <input
-                  ref={lastNameInputRef}
-                  id="nkp-gate-last-name"
-                  type="text"
-                  required
-                  disabled={operatorBlock.blocked || submitting}
-                  value={lastNameInput}
-                  onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
-                  onChange={(e) => {
-                    e.target.setCustomValidity('');
-                    setLastNameInput(e.target.value);
-                    if (localError) setLocalError('');
-                  }}
-                  placeholder="นามสกุล (ไทย) *"
-                  autoComplete="family-name"
-                  className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
-                />
-              </div>
-              {operatorBlock.blocked && (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold">
-                  <span className="inline-flex items-center gap-1">
-                    <ShieldAlert size={12} className="text-rose-400 shrink-0" />
-                    <span>ถูกบล็อก 5 นาที (กรอกชื่อมั่ว)</span>
-                  </span>
-                  <code className="px-1.5 py-0.5 rounded bg-rose-700/70 text-white font-mono font-black">
-                    {formatCountdownMs(operatorBlock.remainingMs)}
-                  </code>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label
+                    htmlFor="nkp-gate-officer-name"
+                    className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
+                  >
+                    <User size={13} className="text-sky-600 shrink-0" />
+                    <span>ชื่อเจ้าหน้าที่</span>
+                    <span className="text-rose-600 font-black text-sm leading-none">*</span>
+                  </label>
+                  {selectedOfficerName ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                      เลือกเจ้าหน้าที่แล้ว
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                      * เลือกชื่อเจ้าหน้าที่
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
+                <select
+                  ref={officerSelectRef}
+                  id="nkp-gate-officer-name"
+                  required
+                  disabled={submitting}
+                  value={selectedOfficerName}
+                  onInvalid={(e) => e.target.setCustomValidity('กรุณาเลือกชื่อเจ้าหน้าที่')}
+                  onChange={(e) => {
+                    e.target.setCustomValidity('');
+                    setSelectedOfficerName(e.target.value);
+                    if (localError) setLocalError('');
+                  }}
+                  className={`w-full px-2.5 py-2.5 rounded-xl bg-white border text-[15px] sm:text-sm font-bold outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    localError && !selectedOfficerName
+                      ? 'border-rose-500 text-rose-700'
+                      : selectedOfficerName
+                      ? 'border-sky-700/45 text-[#0b2545]'
+                      : 'border-sky-700/35 text-slate-500'
+                  }`}
+                >
+                  <option value="">-- เลือกชื่อ-สกุล เจ้าหน้าที่ * --</option>
+                  {OFFICER_NAMES.map((name) => (
+                    <option key={name} value={name} className="bg-white text-[#0b2545]">
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className={`space-y-2 p-2.5 rounded-xl border ${
+                operatorBlock.blocked
+                  ? 'bg-rose-50/95 border-rose-400'
+                  : 'bg-sky-50/90 border-sky-600/25'
+              }`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label
+                    htmlFor="nkp-gate-first-name"
+                    className="text-[#0b2545] font-extrabold text-xs flex items-center gap-1.5 m-0 whitespace-nowrap shrink-0"
+                  >
+                    <User size={13} className="text-sky-600 shrink-0" />
+                    <span>ชื่อ-สกุล ผู้ใช้งาน</span>
+                    <span className="text-rose-600 font-black text-sm leading-none">*</span>
+                  </label>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                    * ใช้ชื่อ-สกุลภาษาไทย 
+                  </span>
+                </div>
+                <div className={`flex items-stretch rounded-xl border overflow-hidden ${
+                  operatorBlock.blocked
+                    ? 'bg-rose-50 border-rose-400 opacity-70'
+                    : localError && !validateThaiFullNameParts(firstNameInput, lastNameInput).valid
+                    ? 'bg-white border-rose-500'
+                    : 'bg-white border-sky-700/35 focus-within:border-sky-700'
+                }`}>
+                  <input
+                    ref={firstNameInputRef}
+                    id="nkp-gate-first-name"
+                    type="text"
+                    required
+                    disabled={operatorBlock.blocked || submitting}
+                    value={firstNameInput}
+                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                    onChange={(e) => {
+                      e.target.setCustomValidity('');
+                      setFirstNameInput(e.target.value);
+                      if (localError) setLocalError('');
+                    }}
+                    placeholder="ชื่อ (ไทย) *"
+                    autoComplete="given-name"
+                    className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
+                  />
+                  <div aria-hidden="true" className="w-[1.5px] bg-sky-700/25 my-1.5 shrink-0" />
+                  <input
+                    ref={lastNameInputRef}
+                    id="nkp-gate-last-name"
+                    type="text"
+                    required
+                    disabled={operatorBlock.blocked || submitting}
+                    value={lastNameInput}
+                    onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                    onChange={(e) => {
+                      e.target.setCustomValidity('');
+                      setLastNameInput(e.target.value);
+                      if (localError) setLocalError('');
+                    }}
+                    placeholder="นามสกุล (ไทย) *"
+                    autoComplete="family-name"
+                    className="flex-1 min-w-0 px-2 py-2.5 bg-transparent border-0 text-[#0b2545] text-[14px] sm:text-sm leading-snug font-bold placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
+                  />
+                </div>
+                {operatorBlock.blocked && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold">
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldAlert size={12} className="text-rose-400 shrink-0" />
+                      <span>ถูกบล็อก 5 นาที (กรอกชื่อมั่ว)</span>
+                    </span>
+                    <code className="px-1.5 py-0.5 rounded bg-rose-700/70 text-white font-mono font-black">
+                      {formatCountdownMs(operatorBlock.remainingMs)}
+                    </code>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Mark 1: Required Nakornping Partner Company Selector + ID Badge */}
             {!isAdmin_2 && !partnerCompany && (() => {
@@ -506,14 +588,14 @@ export function DeviceVerificationGate() {
           {/* Confirm Button */}
           <button
             type="submit"
-            disabled={submitting || detecting || operatorBlock.blocked}
+            disabled={submitting || detecting || (!isAdmin_2 && operatorBlock.blocked)}
             className={`w-full py-3.5 px-5 rounded-xl font-black text-sm sm:text-base border inline-flex items-center justify-center gap-2 transition-all ${
-              operatorBlock.blocked
+              !isAdmin_2 && operatorBlock.blocked
                 ? 'bg-slate-700 text-slate-300 border-slate-500 cursor-not-allowed opacity-80'
                 : 'bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 hover:brightness-105 active:scale-[0.98] text-[#0b2545] border-amber-200/80 shadow-[0_12px_28px_-6px_rgba(245,158,11,0.5)] cursor-pointer disabled:opacity-60'
             }`}
           >
-            {operatorBlock.blocked ? (
+            {!isAdmin_2 && operatorBlock.blocked ? (
               <>
                 <ShieldAlert size={18} />
                 <span>ถูกบล็อกชั่วคราว ({formatCountdownMs(operatorBlock.remainingMs)})</span>

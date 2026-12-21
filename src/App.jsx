@@ -21,6 +21,7 @@ import InternalRepair from './pages/repair/InternalRepair';
 import JobSearch from './pages/repair/JobSearch';
 import QrAutoLogin from './pages/QrAutoLogin';
 import { DeviceVerificationGate } from './components/DeviceVerificationGate';
+import HospitalDeviceNotifications from './components/HospitalDeviceNotifications';
 
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -36,8 +37,9 @@ function DeviceCheckSpinner() {
 }
 
 function PrivateRoute({ children }) {
-  const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading } = useAuth();
+  const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
+  if (isDeviceCenterOnly) return <Navigate to="/device-center" replace />;
   if (deviceLoading) return <DeviceCheckSpinner />;
   if (!isDeviceVerified) {
     return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
@@ -46,8 +48,9 @@ function PrivateRoute({ children }) {
 }
 
 function AdminRoute({ children }) {
-  const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading } = useAuth();
+  const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
+  if (isDeviceCenterOnly) return <Navigate to="/device-center" replace />;
   if (deviceLoading) return <DeviceCheckSpinner />;
   if (!isDeviceVerified) {
     return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
@@ -56,15 +59,23 @@ function AdminRoute({ children }) {
   return <Layout>{children}</Layout>;
 }
 
+function DeviceCenterRoute() {
+  const { currentUser, isAdmin_2, isDeviceCenterOnly } = useAuth();
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (!isDeviceCenterOnly && !isAdmin_2) return <Navigate to="/job-search" replace />;
+  return <HospitalDeviceNotifications standalone enableToast initialTab="registry" />;
+}
+
 function VerifiedFloatingChat() {
-  const { currentUser, isDeviceVerified } = useAuth();
-  if (!currentUser || !isDeviceVerified) return null;
+  const { currentUser, isDeviceVerified, isDeviceCenterOnly } = useAuth();
+  if (!currentUser || !isDeviceVerified || isDeviceCenterOnly) return null;
   return <FloatingChat />;
 }
 
 function DefaultFallbackRoute() {
-  const { currentUser, isAdmin_2 } = useAuth();
+  const { currentUser, isAdmin_2, isDeviceCenterOnly } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
+  if (isDeviceCenterOnly) return <Navigate to="/device-center" replace />;
   return <Navigate to={isAdmin_2 ? '/' : '/job-search'} replace />;
 }
 
@@ -158,6 +169,7 @@ function App() {
               <QrAutoLogin />
             </AdminRoute>
           } />
+          <Route path="/device-center" element={<DeviceCenterRoute />} />
           <Route path="*" element={<DefaultFallbackRoute />} />
         </Routes>
         {/* Floating Chat Bubble - available on all authenticated & verified devices */}

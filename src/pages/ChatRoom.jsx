@@ -145,7 +145,12 @@ function MessageBubble({ msg, isOwn, isAdmin_2, onDelete, showAvatar, showName, 
 
 // ── Main ChatRoom ─────────────────────────────────────────────────────────────
 export default function ChatRoom() {
-  const { currentUser, isAdmin_2 } = useAuth();
+  const { currentUser, isAdmin_2, deviceInfo } = useAuth();
+  const activeDisplayName =
+    (deviceInfo?.userName || '').trim() ||
+    currentUser?.displayName ||
+    currentUser?.email?.split('@')[0] ||
+    '';
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -215,7 +220,7 @@ export default function ChatRoom() {
         await push(ref(db, CHAT_REF), {
           type: 'image', imageUrl: url,
           uid: currentUser.uid, email: currentUser.email,
-          displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+          displayName: activeDisplayName,
           timestamp: Date.now(),
         });
         clearPendingImage();
@@ -226,7 +231,7 @@ export default function ChatRoom() {
         await push(ref(db, CHAT_REF), {
           type: 'text', text: inputText.trim(),
           uid: currentUser.uid, email: currentUser.email,
-          displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+          displayName: activeDisplayName,
           timestamp: Date.now(),
         });
         setInputText('');
@@ -247,7 +252,7 @@ export default function ChatRoom() {
       await push(ref(db, CHAT_REF), {
         type: 'sticker', stickerEmoji: sticker.e, stickerLabel: sticker.l,
         uid: currentUser.uid, email: currentUser.email,
-        displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+        displayName: activeDisplayName,
         timestamp: Date.now(),
       });
     } catch (err) { console.error(err); }

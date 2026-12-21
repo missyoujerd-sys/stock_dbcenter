@@ -2,18 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Form, Button, Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
-import { ref, get, onValue, update } from 'firebase/database';
+import { ref, get, onValue, set, update } from 'firebase/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User, X } from 'lucide-react';
 import QRCode from 'qrcode';
-import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email } from '../utils/autoLoginQr';
+import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email, isDeviceCenterEmail } from '../utils/autoLoginQr';
 import {
     clearOperatorBlock,
     detectAccurateDeviceInfo,
+    fetchAccurateIpAddress,
     formatCountdownMs,
     getAccessTimestampInfo,
     getAutoFallbackComputerName,
+    getDeviceInfo,
     getOperatorBlockState,
     isGenericDeviceLabel,
     isPrivateLanIp,
@@ -30,11 +32,85 @@ import { PARTNER_COMPANIES } from '../data/partnerCompanies';
 import mophLogo from '../assets/moph-logo.png?inline';
 
 const DEFAULT_QR_CREDS = { username: 'itt', password: 'ittitt12345678' };
+const STAFF_IP_LOCK_STORAGE_KEY = 'nkp_staff_ip_lockout_v1';
+const STAFF_IP_LOCK_MAX_ATTEMPTS = 3;
+const STAFF_IP_LOCK_DURATION_MS = 20 * 60 * 1000; // 20 minutes
+
+function sanitizeIpLockKey(rawIp = '', fallbackDeviceId = '') {
+    const cleanIp = normalizeIpAddress(rawIp);
+    if (cleanIp) {
+        return `ip_${cleanIp.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    }
+    const cleanDev = String(fallbackDeviceId || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return `dev_${cleanDev}`;
+}
+
+function readLocalStaffIpLock() {
+    try {
+        const raw = localStorage.getItem(STAFF_IP_LOCK_STORAGE_KEY);
+        if (!raw) return { ip: '', ipKey: '', failedAttempts: 0, lockedUntil: 0 };
+        const parsed = JSON.parse(raw);
+        const lockedUntil = Number(parsed?.lockedUntil) || 0;
+        const failedAttempts = Number(parsed?.failedAttempts) || 0;
+        if (lockedUntil > 0 && Date.now() >= lockedUntil) {
+            localStorage.removeItem(STAFF_IP_LOCK_STORAGE_KEY);
+            return { ip: String(parsed?.ip || ''), ipKey: String(parsed?.ipKey || ''), failedAttempts: 0, lockedUntil: 0 };
+        }
+        return {
+            ip: String(parsed?.ip || ''),
+            ipKey: String(parsed?.ipKey || ''),
+            failedAttempts,
+            lockedUntil,
+        };
+    } catch {
+        return { ip: '', ipKey: '', failedAttempts: 0, lockedUntil: 0 };
+    }
+}
+
+function writeLocalStaffIpLock(record) {
+    try {
+        if (!record || (!record.lockedUntil && !record.failedAttempts)) {
+            localStorage.removeItem(STAFF_IP_LOCK_STORAGE_KEY);
+            return;
+        }
+        localStorage.setItem(STAFF_IP_LOCK_STORAGE_KEY, JSON.stringify(record));
+    } catch {
+        // Ignore storage restriction
+    }
+}
+
+async function resolveAuthoritativeClientIp() {
+    if (typeof window !== 'undefined') {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 1400);
+            const res = await fetch('/api/client-ip', { cache: 'no-store', signal: controller.signal });
+            clearTimeout(timer);
+            if (res.ok) {
+                const ct = res.headers.get('content-type') || '';
+                if (ct.includes('application/json')) {
+                    const data = await res.json();
+                    const edgeIp = normalizeIpAddress(data?.ipAddress || data?.ip || '');
+                    if (edgeIp) return edgeIp;
+                }
+            }
+        } catch {
+            // Fallback to local OS / WebRTC / ipify detection
+        }
+    }
+    try {
+        const detected = await fetchAccurateIpAddress();
+        if (detected) return detected;
+    } catch {
+        // Ignore
+    }
+    return '';
+}
 
 export default function Login() {
     let userRef = useRef();
     const passwordRef = useRef();
-    const { currentUser, isAdmin_2, isDeviceVerified, deviceLoading, login, logout, selectPartnerCompany, trustCurrentDevice } = useAuth();
+    const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading, login, logout, resetCurrentDeviceVerification, selectPartnerCompany, trustCurrentDevice } = useAuth();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const [error, setError] = useState('');
@@ -44,6 +120,23 @@ export default function Login() {
     const [loginQrUrl, setLoginQrUrl] = useState('');
     const [showPartnerModal, setShowPartnerModal] = useState(false);
     const [showStaffLogin, setShowStaffLogin] = useState(false);
+    const [revokedNotice, setRevokedNotice] = useState('');
+    const [staffIpLock, setStaffIpLock] = useState(() => {
+        const local = readLocalStaffIpLock();
+        const remainingMs = local.lockedUntil > Date.now() ? local.lockedUntil - Date.now() : 0;
+        return {
+            ip: local.ip,
+            ipKey: local.ipKey,
+            failedAttempts: local.failedAttempts,
+            lockedUntil: local.lockedUntil,
+            remainingMs,
+            locked: remainingMs > 0,
+        };
+    });
+    const staffIpIdentityRef = useRef({
+        ip: staffIpLock.ip || '',
+        ipKey: staffIpLock.ipKey || '',
+    });
     const [pendingQrCreds, setPendingQrCreds] = useState(null);
     const [firebaseQrCreds, setFirebaseQrCreds] = useState(DEFAULT_QR_CREDS);
     const [selectingCompanyId, setSelectingCompanyId] = useState(null);
@@ -88,6 +181,159 @@ export default function Login() {
         }, 1000);
         return () => clearInterval(timer);
     }, [autoLoginState.active]);
+
+    // Auto-open Staff Login modal (#2) immediately if this machine was remotely revoked ("ยกเลิกสิทธิ์")
+    useEffect(() => {
+        if (currentUser) return;
+        let mode = '';
+        try {
+            mode = sessionStorage.getItem('nkp_revoked_redirect') || '';
+            if (mode) sessionStorage.removeItem('nkp_revoked_redirect');
+        } catch {
+            // Ignore storage restriction
+        }
+        if (mode === 'staff') {
+            setAutoLoginState((prev) => ({ ...prev, active: false }));
+            setShowStaffLogin(true);
+            setRevokedNotice('สิทธิ์การใช้งานของเครื่องนี้ถูกยกเลิกแล้ว กรุณาเข้าสู่ระบบใหม่');
+        } else if (mode === 'partner') {
+            setAutoLoginState((prev) => ({ ...prev, active: false }));
+            setShowRetryQrNotice(true);
+            if (retryNoticeTimeoutRef.current) clearTimeout(retryNoticeTimeoutRef.current);
+            retryNoticeTimeoutRef.current = setTimeout(() => setShowRetryQrNotice(false), 5000);
+        }
+    }, [currentUser]);
+
+    // Detect client IP and sync 20-minute IP-based lockout from Firebase RTDB (persists across close/reopen & browsers)
+    useEffect(() => {
+        let active = true;
+        let unsubLock = null;
+
+        resolveAuthoritativeClientIp().then((resolvedIp) => {
+            if (!active) return;
+            const fallbackDevId = getDeviceInfo()?.deviceId || '';
+            const ipKey = sanitizeIpLockKey(resolvedIp, fallbackDevId);
+            staffIpIdentityRef.current = { ip: resolvedIp || '', ipKey };
+
+            const lockRef = ref(db, `users_status/ip_lockouts/${ipKey}`);
+            unsubLock = onValue(
+                lockRef,
+                (snap) => {
+                    if (!active) return;
+                    const now = Date.now();
+                    const remote = snap.exists() ? snap.val() || {} : {};
+                    const local = readLocalStaffIpLock();
+
+                    const remoteLockedUntil = Number(remote.lockedUntil) || 0;
+                    const localLockedUntil = local.ipKey === ipKey || !local.ipKey ? Number(local.lockedUntil) || 0 : 0;
+                    const bestLockedUntil = Math.max(remoteLockedUntil, localLockedUntil);
+
+                    if (bestLockedUntil > now) {
+                        const attempts = Math.max(
+                            Number(remote.failedAttempts) || 0,
+                            Number(local.failedAttempts) || 0,
+                            STAFF_IP_LOCK_MAX_ATTEMPTS
+                        );
+                        const merged = {
+                            ip: resolvedIp || remote.ip || local.ip || '',
+                            ipKey,
+                            failedAttempts: attempts,
+                            lockedUntil: bestLockedUntil,
+                        };
+                        writeLocalStaffIpLock(merged);
+                        setStaffIpLock({
+                            ...merged,
+                            remainingMs: bestLockedUntil - now,
+                            locked: true,
+                        });
+                    } else {
+                        // Lock expired or not locked: keep active attempt counter only if not from an expired lock
+                        const remoteAttempts = remoteLockedUntil > 0 && remoteLockedUntil <= now ? 0 : Number(remote.failedAttempts) || 0;
+                        const localAttempts =
+                            (local.ipKey === ipKey || !local.ipKey) && !(localLockedUntil > 0 && localLockedUntil <= now)
+                                ? Number(local.failedAttempts) || 0
+                                : 0;
+                        const attempts = Math.max(remoteAttempts, localAttempts);
+                        if (remoteLockedUntil > 0 && remoteLockedUntil <= now) {
+                            update(lockRef, { failedAttempts: 0, lockedUntil: 0 }).catch(() => {});
+                        }
+                        const merged = {
+                            ip: resolvedIp || remote.ip || local.ip || '',
+                            ipKey,
+                            failedAttempts: attempts,
+                            lockedUntil: 0,
+                        };
+                        writeLocalStaffIpLock(merged);
+                        setStaffIpLock({
+                            ...merged,
+                            remainingMs: 0,
+                            locked: false,
+                        });
+                    }
+                },
+                () => {}
+            );
+        });
+
+        return () => {
+            active = false;
+            if (typeof unsubLock === 'function') unsubLock();
+        };
+    }, []);
+
+    // Live 1-second countdown ticker while IP is locked for 20 minutes
+    useEffect(() => {
+        if (!staffIpLock.locked || !staffIpLock.lockedUntil) return undefined;
+        const timer = setInterval(() => {
+            const remaining = staffIpLock.lockedUntil - Date.now();
+            if (remaining <= 0) {
+                const { ip, ipKey } = staffIpIdentityRef.current;
+                writeLocalStaffIpLock(null);
+                if (ipKey) {
+                    update(ref(db, `users_status/ip_lockouts/${ipKey}`), {
+                        failedAttempts: 0,
+                        lockedUntil: 0,
+                    }).catch(() => {});
+                }
+                setStaffIpLock((prev) => ({
+                    ...prev,
+                    ip: ip || prev.ip,
+                    ipKey: ipKey || prev.ipKey,
+                    failedAttempts: 0,
+                    lockedUntil: 0,
+                    remainingMs: 0,
+                    locked: false,
+                }));
+            } else {
+                setStaffIpLock((prev) => ({
+                    ...prev,
+                    remainingMs: remaining,
+                    locked: true,
+                }));
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [staffIpLock.locked, staffIpLock.lockedUntil]);
+
+    // Focus User input & allow Escape to close when Staff Login popup opens
+    useEffect(() => {
+        if (!showStaffLogin) return undefined;
+        const focusTimer = setTimeout(() => {
+            if (!staffIpLock.locked) {
+                userRef.current?.focus();
+            }
+        }, 60);
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape' && !showErrorModal && !loading) {
+                setShowStaffLogin(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            clearTimeout(focusTimer);
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [showStaffLogin, showErrorModal, loading, staffIpLock.locked]);
 
     // Auto-return to QR Login screen immediately after 30 seconds of inactivity
     useEffect(() => {
@@ -190,10 +436,21 @@ export default function Login() {
         }
     };
 
-    async function authenticateAccount(rawUsername, rawPassword) {
+    async function authenticateAccount(rawUsername, rawPassword, options = {}) {
+        const { useIpLockout = false } = options;
         let email = (rawUsername || '').trim();
         if (!email.includes('@')) {
             email = email + '@nkp.com';
+        }
+
+        if (useIpLockout) {
+            if (currentUser && currentUser.email?.toLowerCase() !== email.toLowerCase()) {
+                await logout();
+            }
+            if (!currentUser || currentUser.email?.toLowerCase() !== email.toLowerCase()) {
+                await login(email, rawPassword);
+            }
+            return email;
         }
 
         const escapedEmail = email.replace(/\./g, ',');
@@ -276,12 +533,16 @@ export default function Login() {
     // Auto-Login redirect when revisiting /login with active persisted session & no ?qr= override
     useEffect(() => {
         if (!currentUser || deviceLoading || autoLoginState.active || showPartnerModal) return;
+        if (isDeviceCenterOnly) {
+            navigate('/device-center', { replace: true });
+            return;
+        }
         const hasQrQuery = Boolean(searchParams.get('qr')) || searchParams.get('auto') === '1';
         if (hasQrQuery) return;
         if (isDeviceVerified) {
             navigate(isAdmin_2 ? '/' : '/job-search', { replace: true });
         }
-    }, [currentUser, deviceLoading, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
+    }, [currentUser, deviceLoading, isDeviceCenterOnly, isDeviceVerified, isAdmin_2, autoLoginState.active, showPartnerModal, searchParams, navigate]);
 
     async function startQrDeviceGateFirst(rawCreds) {
         try {
@@ -535,14 +796,142 @@ export default function Login() {
         startQrDeviceGateFirst(firebaseQrCreds);
     }
 
+    async function ensureClientIpIdentity() {
+        if (staffIpIdentityRef.current.ipKey) {
+            return staffIpIdentityRef.current;
+        }
+        const resolvedIp = await resolveAuthoritativeClientIp();
+        const fallbackDevId = getDeviceInfo()?.deviceId || '';
+        const ipKey = sanitizeIpLockKey(resolvedIp, fallbackDevId);
+        const identity = { ip: resolvedIp || '', ipKey };
+        staffIpIdentityRef.current = identity;
+        return identity;
+    }
+
     async function handleSubmit(e) {
         e.preventDefault();
+        if (loading) return;
 
         try {
             setError('');
+            setRevokedNotice('');
             setLoading(true);
-            const signedEmail = await authenticateAccount(userRef.current.value, passwordRef.current.value);
-            navigate(isAdmin2Email(signedEmail) ? '/' : '/job-search');
+
+            // 1. Check authoritative IP-based lockout (Firebase RTDB + localStorage) before attempting login
+            const identity = await ensureClientIpIdentity();
+            const lockRef = ref(db, `users_status/ip_lockouts/${identity.ipKey}`);
+            let remoteLock = {};
+            try {
+                const snap = await get(lockRef);
+                if (snap.exists()) remoteLock = snap.val() || {};
+            } catch {
+                // Fallback to local cache if RTDB read temporarily unavailable
+            }
+            const localLock = readLocalStaffIpLock();
+            const now = Date.now();
+            const remoteUntil = Number(remoteLock.lockedUntil) || 0;
+            const localUntil = localLock.ipKey === identity.ipKey || !localLock.ipKey ? Number(localLock.lockedUntil) || 0 : 0;
+            const activeUntil = Math.max(remoteUntil, localUntil);
+
+            if (activeUntil > now) {
+                const remaining = activeUntil - now;
+                const ipLabel = identity.ip || remoteLock.ip || localLock.ip || 'เครื่องนี้';
+                const lockedPayload = {
+                    ip: identity.ip || remoteLock.ip || localLock.ip || '',
+                    ipKey: identity.ipKey,
+                    failedAttempts: Math.max(Number(remoteLock.failedAttempts) || 0, STAFF_IP_LOCK_MAX_ATTEMPTS),
+                    lockedUntil: activeUntil,
+                };
+                writeLocalStaffIpLock(lockedPayload);
+                setStaffIpLock({
+                    ...lockedPayload,
+                    remainingMs: remaining,
+                    locked: true,
+                });
+                throw new Error(
+                    `ระบบล็อกการเข้าสู่ระบบของ IP (${ipLabel}) เป็นเวลา 20 นาที เนื่องจากใส่รหัสผิดเกิน ${STAFF_IP_LOCK_MAX_ATTEMPTS} ครั้ง กรุณารออีก ${formatCountdownMs(remaining)} นาที`
+                );
+            }
+
+            // 2. Attempt authentication
+            try {
+                const signedEmail = await authenticateAccount(
+                    userRef.current.value,
+                    passwordRef.current.value,
+                    { useIpLockout: true }
+                );
+
+                // Clear IP failed attempts upon successful login
+                writeLocalStaffIpLock(null);
+                setStaffIpLock({
+                    ip: identity.ip,
+                    ipKey: identity.ipKey,
+                    failedAttempts: 0,
+                    lockedUntil: 0,
+                    remainingMs: 0,
+                    locked: false,
+                });
+                set(lockRef, {
+                    ip: identity.ip,
+                    ipKey: identity.ipKey,
+                    failedAttempts: 0,
+                    lockedUntil: 0,
+                    lastAttemptAt: Date.now(),
+                    deviceId: getDeviceInfo()?.deviceId || '',
+                }).catch(() => {});
+
+                if (isDeviceCenterEmail(signedEmail)) {
+                    setShowStaffLogin(false);
+                    navigate('/device-center', { replace: true });
+                } else if (isAdmin2Email(signedEmail)) {
+                    await resetCurrentDeviceVerification();
+                    setShowStaffLogin(false);
+                    navigate('/');
+                } else {
+                    setShowStaffLogin(false);
+                    navigate('/job-search');
+                }
+            } catch {
+                // Record failed attempt against this IP in Firebase RTDB + localStorage
+                const failNow = Date.now();
+                const prevRemoteAttempts =
+                    remoteUntil > 0 && remoteUntil <= failNow ? 0 : Number(remoteLock.failedAttempts) || 0;
+                const prevLocalAttempts =
+                    (localLock.ipKey === identity.ipKey || !localLock.ipKey) && !(localUntil > 0 && localUntil <= failNow)
+                        ? Number(localLock.failedAttempts) || 0
+                        : 0;
+                const nextAttempts = Math.max(prevRemoteAttempts, prevLocalAttempts) + 1;
+                const shouldLock = nextAttempts >= STAFF_IP_LOCK_MAX_ATTEMPTS;
+                const nextLockedUntil = shouldLock ? failNow + STAFF_IP_LOCK_DURATION_MS : 0;
+                const ipLabel = identity.ip || remoteLock.ip || localLock.ip || 'เครื่องนี้';
+
+                const nextRecord = {
+                    ip: identity.ip || remoteLock.ip || localLock.ip || '',
+                    ipKey: identity.ipKey,
+                    failedAttempts: nextAttempts,
+                    lockedUntil: nextLockedUntil,
+                    lastAttemptAt: failNow,
+                    deviceId: getDeviceInfo()?.deviceId || '',
+                };
+
+                writeLocalStaffIpLock(nextRecord);
+                setStaffIpLock({
+                    ...nextRecord,
+                    remainingMs: shouldLock ? STAFF_IP_LOCK_DURATION_MS : 0,
+                    locked: shouldLock,
+                });
+                await set(lockRef, nextRecord).catch(() => {});
+
+                if (shouldLock) {
+                    throw new Error(
+                        `ใส่ชื่อผู้ใช้หรือรหัสผ่านผิดครบ ${STAFF_IP_LOCK_MAX_ATTEMPTS} ครั้ง ระบบล็อกการเข้าสู่ระบบของ IP (${ipLabel}) เป็นเวลา 20 นาที เพื่อความปลอดภัย`
+                    );
+                }
+                const remainingTries = STAFF_IP_LOCK_MAX_ATTEMPTS - nextAttempts;
+                throw new Error(
+                    `ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (ผิด ${nextAttempts}/${STAFF_IP_LOCK_MAX_ATTEMPTS} ครั้ง • เหลือโอกาสอีก ${remainingTries} ครั้งก่อนล็อก IP 20 นาที)`
+                );
+            }
         } catch (err) {
             console.error(err);
             setError(err.message || 'ไม่สามารถเข้าสู่ระบบได้');
@@ -1260,7 +1649,7 @@ export default function Login() {
                     *มีปัญหาในการใช้งานโทร 2299 ต่อ 1117*
                 </div>
 
-                {/* 1. Hidden Collapsible Staff Login Menu at Bottom */}
+                {/* 1. Hidden Staff Login Trigger Button at Bottom */}
                 <div style={{ marginTop: '1rem', borderTop: '1px dashed rgba(148, 163, 184, 0.35)', paddingTop: '0.9rem' }}>
                     <div className="staff-orange-ring-wrap">
                         <span className="staff-orange-ring-spinner" aria-hidden="true" />
@@ -1295,91 +1684,255 @@ export default function Login() {
                             {showStaffLogin ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
                         </button>
                     </div>
+                </div>
+            </div>
+            )}
 
-                    {showStaffLogin && (
-                        <div style={{
-                            marginTop: '1rem',
-                            padding: '1.25rem 1rem 1rem',
-                            borderRadius: '20px',
-                            background: 'rgba(248, 250, 252, 0.92)',
-                            border: '1px solid rgba(203, 213, 225, 0.75)',
-                            boxShadow: 'inset 0 2px 6px rgba(15, 23, 42, 0.04)',
-                        }}>
-                            <h4 style={{
+            {/* Centered Staff Login Popup Modal */}
+            {showStaffLogin && !autoLoginState.active && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="staff-login-modal-title"
+                    onClick={() => {
+                        if (!loading) setShowStaffLogin(false);
+                    }}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 1040,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                        background: 'rgba(15, 23, 42, 0.58)',
+                        backdropFilter: 'blur(6px)',
+                        WebkitBackdropFilter: 'blur(6px)',
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="animate-in fade-in zoom-in-95 duration-200"
+                        style={{
+                            position: 'relative',
+                            width: 'min(410px, calc(100vw - 28px))',
+                            padding: '1.75rem 1.4rem 1.5rem',
+                            borderRadius: '24px',
+                            border: '1.5px solid transparent',
+                            background:
+                                'linear-gradient(170deg, rgba(255, 255, 255, 0.99) 0%, rgba(248, 250, 252, 0.98) 100%) padding-box, linear-gradient(145deg, #6ee7b7 0%, #22c55e 35%, #10b981 70%, #4ade80 100%) border-box',
+                            boxShadow:
+                                '0 28px 65px -12px rgba(15, 23, 42, 0.52), 0 0 24px rgba(34, 197, 94, 0.25), inset 0 1.5px 2px rgba(255, 255, 255, 0.98)',
+                            textAlign: 'center',
+                        }}
+                    >
+                        <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => setShowStaffLogin(false)}
+                            aria-label="ปิดหน้าต่างเข้าสู่ระบบผู้ดูแล"
+                            style={{
+                                position: 'absolute',
+                                top: '12px',
+                                right: '12px',
+                                width: '32px',
+                                height: '32px',
+                                borderRadius: '999px',
+                                border: '1px solid rgba(203, 213, 225, 0.9)',
+                                background: '#ffffff',
+                                color: '#475569',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
+                            }}
+                        >
+                            <X size={16} />
+                        </button>
+
+                        <h4
+                            id="staff-login-modal-title"
+                            style={{
                                 fontSize: '1.35rem',
                                 fontWeight: 900,
                                 color: '#1e293b',
                                 marginBottom: '0.35rem',
-                            }}>
-                                ระบบจัดการ Stock
-                            </h4>
+                            }}
+                        >
+                            สำหรับผู้ดูแลระบบ
+                        </h4>
+                        <div style={{
+                            display: 'inline-block',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            color: '#64748b',
+                            background: 'rgba(15, 23, 42, 0.05)',
+                            padding: '0.3rem 0.9rem',
+                            borderRadius: '999px',
+                            marginBottom: revokedNotice || staffIpLock.locked || staffIpLock.failedAttempts > 0 ? '0.85rem' : '1.15rem',
+                        }}>
+                            'งานซ่อมบำรุงคอมพิวเตอร์
+                        </div>
+
+                        {revokedNotice && !staffIpLock.locked && (
                             <div style={{
-                                display: 'inline-block',
-                                fontSize: '0.75rem',
-                                fontWeight: 600,
-                                color: '#64748b',
-                                background: 'rgba(15, 23, 42, 0.05)',
-                                padding: '0.3rem 0.9rem',
-                                borderRadius: '999px',
-                                marginBottom: '1.1rem',
+                                marginBottom: '0.9rem',
+                                padding: '0.6rem 0.85rem',
+                                borderRadius: '14px',
+                                background: '#fffbeb',
+                                border: '1px solid #fcd34d',
+                                color: '#92400e',
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '6px',
                             }}>
-                                ห้องซ่อมบำรุงคอมพิวเตอร์
+                                <ShieldAlert size={15} style={{ flexShrink: 0, color: '#d97706' }} />
+                                <span>{revokedNotice}</span>
+                            </div>
+                        )}
+
+                        {staffIpLock.locked ? (
+                            <div style={{
+                                marginBottom: '1rem',
+                                padding: '0.85rem 0.95rem',
+                                borderRadius: '16px',
+                                background: 'linear-gradient(135deg, #fef2f2, #ffe4e6)',
+                                border: '1.5px solid #f43f5e',
+                                color: '#9f1239',
+                                textAlign: 'center',
+                                boxShadow: '0 8px 20px -8px rgba(244, 63, 94, 0.35)',
+                            }}>
+                                <div style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    fontSize: '0.84rem',
+                                    fontWeight: 900,
+                                    marginBottom: '4px',
+                                }}>
+                                    <ShieldAlert size={16} />
+                                    <span>ล็อกการเข้าสู่ระบบชั่วคราว 20 นาที</span>
+                                </div>
+                                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#be123c', lineHeight: 1.45 }}>
+                                    ใส่รหัสผิดเกิน {STAFF_IP_LOCK_MAX_ATTEMPTS} ครั้ง • จำจาก IP:{' '}
+                                    <span style={{ fontFamily: 'monospace', fontWeight: 900 }}>
+                                        {staffIpLock.ip || 'เครื่องนี้'}
+                                    </span>
+                                </div>
+                                <div style={{
+                                    marginTop: '8px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '4px 12px',
+                                    borderRadius: '999px',
+                                    background: '#be123c',
+                                    color: '#ffffff',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 900,
+                                    fontFamily: 'monospace',
+                                }}>
+                                    <Clock size={13} />
+                                    <span>เหลือเวลาอีก {formatCountdownMs(staffIpLock.remainingMs)} นาที</span>
+                                </div>
+                            </div>
+                        ) : staffIpLock.failedAttempts > 0 ? (
+                            <div style={{
+                                marginBottom: '0.9rem',
+                                padding: '0.5rem 0.8rem',
+                                borderRadius: '12px',
+                                background: '#fff7ed',
+                                border: '1px solid #fdba74',
+                                color: '#c2410c',
+                                fontSize: '0.74rem',
+                                fontWeight: 800,
+                            }}>
+                                ใส่รหัสผิดแล้ว {staffIpLock.failedAttempts}/{STAFF_IP_LOCK_MAX_ATTEMPTS} ครั้ง (ผิดครบ 3 ครั้งล็อก IP 20 นาที)
+                            </div>
+                        ) : null}
+
+                        <Form onSubmit={handleSubmit}>
+                            <div className="login-input-group" style={{ marginBottom: '0.9rem', opacity: staffIpLock.locked ? 0.55 : 1 }}>
+                                <FaUser className="login-input-icon" />
+                                <Form.Control
+                                    type="text"
+                                    ref={userRef}
+                                    required
+                                    autoFocus={!staffIpLock.locked}
+                                    disabled={staffIpLock.locked || loading}
+                                    placeholder="User"
+                                    className="login-input"
+                                    onChange={(e) => {
+                                        if (revokedNotice) setRevokedNotice('');
+                                        handleInputChange(e);
+                                    }}
+                                />
                             </div>
 
-                            <Form onSubmit={handleSubmit}>
-                                <div className="login-input-group" style={{ marginBottom: '0.9rem' }}>
-                                    <FaUser className="login-input-icon" />
-                                    <Form.Control
-                                        type="text"
-                                        ref={userRef}
-                                        required
-                                        autoFocus
-                                        placeholder="User"
-                                        className="login-input"
-                                        onChange={handleInputChange}
-                                    />
-                                </div>
+                            <div className="login-input-group" style={{ position: 'relative', marginBottom: '1.05rem', opacity: staffIpLock.locked ? 0.55 : 1 }}>
+                                <FaLock className="login-input-icon" />
+                                <Form.Control
+                                    type={showPassword ? 'text' : 'password'}
+                                    ref={passwordRef}
+                                    required
+                                    disabled={staffIpLock.locked || loading}
+                                    placeholder="Password"
+                                    className="login-input"
+                                    style={{ paddingRight: '40px' }}
+                                    onChange={handleInputChange}
+                                />
+                                <button
+                                    type="button"
+                                    disabled={staffIpLock.locked}
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    style={{
+                                        position: 'absolute',
+                                        right: '15px',
+                                        top: '50%',
+                                        transform: 'translateY(-50%)',
+                                        background: 'transparent',
+                                        border: 'none',
+                                        color: 'rgba(226, 205, 18, 0.7)',
+                                        cursor: staffIpLock.locked ? 'not-allowed' : 'pointer',
+                                        padding: 0,
+                                        display: 'flex',
+                                        alignItems: 'center'
+                                    }}
+                                >
+                                    {showPassword ? <FaEyeSlash /> : <FaEye />}
+                                </button>
+                            </div>
 
-                                <div className="login-input-group" style={{ position: 'relative', marginBottom: '1rem' }}>
-                                    <FaLock className="login-input-icon" />
-                                    <Form.Control
-                                        type={showPassword ? 'text' : 'password'}
-                                        ref={passwordRef}
-                                        required
-                                        placeholder="Password"
-                                        className="login-input"
-                                        style={{ paddingRight: '40px' }}
-                                        onChange={handleInputChange}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword(!showPassword)}
-                                        style={{
-                                            position: 'absolute',
-                                            right: '15px',
-                                            top: '50%',
-                                            transform: 'translateY(-50%)',
-                                            background: 'transparent',
-                                            border: 'none',
-                                            color: 'rgba(226, 205, 18, 0.7)',
-                                            cursor: 'pointer',
-                                            padding: 0,
-                                            display: 'flex',
-                                            alignItems: 'center'
-                                        }}
-                                    >
-                                        {showPassword ? <FaEyeSlash /> : <FaEye />}
-                                    </button>
-                                </div>
-
-                                <Button disabled={loading} className="login-submit-btn w-100" type="submit">
-                                    LOGIN
-                                </Button>
-                            </Form>
-                        </div>
-                    )}
+                            <Button
+                                disabled={loading || staffIpLock.locked}
+                                className={staffIpLock.locked ? 'w-100' : 'login-submit-btn w-100'}
+                                type="submit"
+                                style={
+                                    staffIpLock.locked
+                                        ? {
+                                              backgroundColor: '#64748b',
+                                              border: 'none',
+                                              borderRadius: '12px',
+                                              color: '#ffffff',
+                                              fontWeight: 800,
+                                              padding: '0.8rem 1rem',
+                                              cursor: 'not-allowed',
+                                              opacity: 0.9,
+                                          }
+                                        : undefined
+                                }
+                            >
+                                {staffIpLock.locked
+                                    ? `ถูกล็อกชั่วคราว (${formatCountdownMs(staffIpLock.remainingMs)})`
+                                    : 'LOGIN'}
+                            </Button>
+                        </Form>
+                    </div>
                 </div>
-            </div>
             )}
 
             {/* Error Popup Modal */}

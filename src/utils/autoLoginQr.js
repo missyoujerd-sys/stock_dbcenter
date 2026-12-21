@@ -80,3 +80,13 @@ export function isAdmin2Email(email) {
     (Boolean(env.VITE_ADMIN_EMAIL2) && lower === env.VITE_ADMIN_EMAIL2.toLowerCase())
   );
 }
+
+/**
+ * Check whether an email belongs to the dedicated Device Center account (VITE_ADMIN_EMAIL7).
+ */
+export function isDeviceCenterEmail(email) {
+  if (!email) return false;
+  const lower = email.toLowerCase();
+  const admin7 = import.meta.env.VITE_ADMIN_EMAIL7;
+  return Boolean(admin7) && lower === admin7.toLowerCase();
+}

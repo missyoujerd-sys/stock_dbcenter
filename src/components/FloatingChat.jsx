@@ -86,7 +86,12 @@ function MiniStickerPicker({ onSelect, onClose }) {
 }
 
 export default function FloatingChat() {
-  const { currentUser, isAdmin_2 } = useAuth();
+  const { currentUser, isAdmin_2, deviceInfo } = useAuth();
+  const activeDisplayName =
+    (deviceInfo?.userName || '').trim() ||
+    currentUser?.displayName ||
+    currentUser?.email?.split('@')[0] ||
+    '';
   const location = useLocation();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -208,7 +213,7 @@ export default function FloatingChat() {
         await push(ref(db, CHAT_REF), {
           type: 'image', imageUrl: url,
           uid: currentUser.uid, email: currentUser.email,
-          displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+          displayName: activeDisplayName,
           timestamp: Date.now(),
         });
         clearPendingImage(); setUploading(false);
@@ -217,7 +222,7 @@ export default function FloatingChat() {
         await push(ref(db, CHAT_REF), {
           type: 'text', text: inputText.trim(),
           uid: currentUser.uid, email: currentUser.email,
-          displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+          displayName: activeDisplayName,
           timestamp: Date.now(),
         });
         setInputText('');
@@ -232,7 +237,7 @@ export default function FloatingChat() {
     await push(ref(db, CHAT_REF), {
       type: 'sticker', stickerEmoji: sticker.e, stickerLabel: sticker.l,
       uid: currentUser.uid, email: currentUser.email,
-      displayName: currentUser.displayName || currentUser.email?.split('@')[0],
+      displayName: activeDisplayName,
       timestamp: Date.now(),
     }).catch(console.error);
   };
