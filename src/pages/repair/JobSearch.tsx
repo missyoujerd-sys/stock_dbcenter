@@ -471,11 +471,17 @@ export default function JobSearch() {
     };
   }, [companyScopedJobs]);
 
+  const isSearchActive = Boolean(hasSearched && appliedKeyword.trim());
+
   const filteredJobs = useMemo(() => {
     const term = appliedKeyword.trim().replace(/^#/, '').toLowerCase();
     const list = companyScopedJobs.filter((job) => {
-      if (statusTab !== 'all' && getJobBucket(job) !== statusTab) return false;
-      return matchesJobFilter(job, appliedKeyword, filterMode);
+      const bucket = getJobBucket(job);
+      const isCompleted = bucket === 'completed' || job.stage === 'complete';
+      // Default view (before searching): show ONLY jobs not yet returned/completed
+      if (!isSearchActive && isCompleted) return false;
+      if (statusTab !== 'all' && bucket !== statusTab) return false;
+      return isSearchActive ? matchesJobFilter(job, appliedKeyword, filterMode) : true;
     });
     if (!term) return list;
     return [...list].sort((a, b) => {
@@ -485,7 +491,7 @@ export default function JobSearch() {
       const bScore = bJob === term ? 3 : bJob.startsWith(term) ? 2 : bJob.includes(term) ? 1 : 0;
       return bScore - aScore;
     });
-  }, [companyScopedJobs, statusTab, appliedKeyword, filterMode]);
+  }, [companyScopedJobs, statusTab, appliedKeyword, filterMode, isSearchActive]);
 
   const exactMatchJob = useMemo(() => {
     const term = appliedKeyword.trim().toLowerCase();
@@ -890,7 +896,15 @@ export default function JobSearch() {
                     ref={searchInputRef}
                     type="text"
                     value={inputKeyword}
-                    onChange={(e) => setInputKeyword(e.target.value)}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setInputKeyword(nextVal);
+                      if (!nextVal.trim() && hasSearched) {
+                        setAppliedKeyword('');
+                        setHasSearched(false);
+                        setLastScannedCode('');
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') handleClearSearch();
                     }}
@@ -1002,10 +1016,57 @@ export default function JobSearch() {
         </div>
       )}
 
-      {/* Live Firebase Realtime Results Table (Shown ONLY after searching a Jop number in Box 1) */}
-      {hasSearched && appliedKeyword.trim() && (
-        <div className="relative z-10 space-y-4">
-          <div className="rounded-[22px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
+      {/* Live Firebase Realtime Results Table:
+          - Default (before searching): shows ONLY pending/unreturned jobs for the partner company
+          - When searching a Jop number: shows matching jobs including completed/returned ones */}
+      <div className="relative z-10 space-y-4">
+        <div className="rounded-[22px] sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
+          {/* Mode Info Strip */}
+          <div className="px-4 sm:px-5 py-2.5 bg-slate-50/90 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {isSearchActive ? (
+                <>
+                  <Search size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-white">
+                    ผลการค้นหา “{appliedKeyword}”
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-[11px] font-black">
+                    พบ {filteredJobs.length} รายการ
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                  <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-white">
+                    รายการที่ยังไม่ส่งคืนจบงาน
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-black">
+                    {filteredJobs.length} รายการ
+                  </span>
+                  {onlyMyCompany && partnerCompany && (
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-[240px]">
+                      • {partnerCompany.name}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            {isSearchActive ? (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-[11px] font-extrabold cursor-pointer transition-colors self-start sm:self-auto"
+              >
+                <X size={12} />
+                <span>กลับไปดูงานยังไม่จบงาน</span>
+              </button>
+            ) : (
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                งานที่จบงานแล้วให้กรอกเลขที่ Jop ด้านบนเพื่อค้นหา
+              </span>
+            )}
+          </div>
 
           {loading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
@@ -1014,12 +1075,28 @@ export default function JobSearch() {
             </div>
           ) : filteredJobs.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400 px-4 text-center">
-              <ScanBarcode size={44} className="text-slate-300 dark:text-slate-700" />
-              <p className="text-sm font-bold text-slate-600 dark:text-slate-300 mb-0">
-                {onlyMyCompany && partnerCompany
-                  ? `ไม่พบรายการเลขที่ Jop ของ ${partnerCompany.name}`
-                  : 'ไม่พบรายการเลขที่ Jop ที่ตรงกับเงื่อนไข'}
-              </p>
+              {isSearchActive ? (
+                <>
+                  <ScanBarcode size={44} className="text-slate-300 dark:text-slate-700" />
+                  <p className="text-sm font-bold text-slate-600 dark:text-slate-300 mb-0">
+                    {onlyMyCompany && partnerCompany
+                      ? `ไม่พบรายการเลขที่ Jop ของ ${partnerCompany.name}`
+                      : 'ไม่พบรายการเลขที่ Jop ที่ตรงกับเงื่อนไข'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={42} className="text-emerald-400 dark:text-emerald-500" />
+                  <p className="text-sm font-extrabold text-slate-700 dark:text-slate-200 mb-0">
+                    {onlyMyCompany && partnerCompany
+                      ? `ไม่มีงานค้างที่ยังไม่ส่งคืนจบงานของ ${partnerCompany.name}`
+                      : 'ไม่มีงานค้างที่ยังไม่ส่งคืนจบงาน'}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-0">
+                    หากต้องการตรวจสอบงานที่จบงานไปแล้ว กรุณานำเลขที่ Jop มาค้นหาในช่องด้านบน
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -1263,8 +1340,7 @@ export default function JobSearch() {
             </>
           )}
           </div>
-        </div>
-      )}
+      </div>
 
       {/* Job Detail Modal - Viewport-Pinned Portal & All-Phone Responsive Luxury Layout */}
       {selectedJob && typeof document !== 'undefined' && createPortal(
