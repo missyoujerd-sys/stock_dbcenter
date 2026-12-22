@@ -71,70 +71,175 @@ body {
 }
 
 .login-page {
-  background: radial-gradient(circle at top left, #f8fafc 0%, #e2e8f0 100%);
+  background-color: #071526;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   font-family: var(--font-primary);
-  padding: max(0.85rem, env(safe-area-inset-top)) 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+  padding: max(1.25rem, env(safe-area-inset-top)) clamp(1rem, 2.4vw, 3rem) max(1.25rem, env(safe-area-inset-bottom)) 1.25rem;
   overflow-x: hidden;
   overflow-y: auto;
   position: relative;
+  isolation: isolate;
 }
 
-/* === Dimensional Background Text === */
-.login-bg-text {
-  position: absolute;
+/* === Luxury Nakornping Hospital Photo Background === */
+.login-bg-stage {
+  position: fixed;
   inset: 0;
-  pointer-events: none;
   z-index: 0;
   overflow: hidden;
-  opacity: 1; /* Made fully visible */
+  pointer-events: none;
+  background: linear-gradient(135deg, #092038 0%, #071526 55%, #06211c 100%);
 }
 
-.login-bg-word {
+/* Soft bokeh extension filling the right side behind the QR card seamlessly */
+.login-bg-fill {
   position: absolute;
-  font-family: var(--font-primary);
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  user-select: none;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
+  inset: -24px;
+  background-image: url('/nkp-hospital-bg.jpg');
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+  filter: blur(22px) saturate(1.15) brightness(0.46);
+  transform: scale(1.06);
 }
 
-/* Word 1 — "STOCK" (huge, top-left, outline only) */
-.login-bg-word--1 {
-  font-size: clamp(92px, 16vw, 200px);
-  top: 16%;
-  left: 2%;
-  color: transparent;
-  -webkit-text-stroke: 3px rgba(100, 116, 139, 0.25); /* Darker stroke for better visibility */
-  transform: rotate(-5deg);
-  animation-name: float-1;
-  animation-duration: 12s;
+/* Crisp main hospital showcase shifted slightly left so full "โรงพยาบาลนครพิงค์" sign clears the card */
+.login-bg-photo {
+  position: absolute;
+  top: -3%;
+  bottom: -3%;
+  left: -3.5vw;
+  aspect-ratio: 1477 / 1108;
+  min-width: 74vw;
+  background-image: url('/nkp-hospital-bg.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  filter: saturate(1.16) contrast(1.06) brightness(0.97);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 76%, transparent 99%);
+  mask-image: linear-gradient(to right, #000 0%, #000 76%, transparent 99%);
+  will-change: transform;
+  animation: loginBgDrift 26s ease-in-out infinite alternate;
 }
 
-/* Word 2 — "SYSTEM" */
-.login-bg-word--2 {
-  font-size: clamp(76px, 14vw, 170px);
-  top: 25%;
-  right: 4.5%;
-  background: linear-gradient(
-    135deg,
-    rgba(100, 116, 139, 0.15) 0%,
-    rgba(100, 116, 139, 0.05) 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  transform: rotate(4deg);
-  animation-name: float-2;
-  animation-duration: 15s;
+.login-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(6, 18, 36, 0.16) 0%,
+      rgba(6, 18, 36, 0.03) 34%,
+      rgba(6, 18, 36, 0.16) 58%,
+      rgba(4, 12, 26, 0.56) 84%,
+      rgba(4, 12, 26, 0.72) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(7, 22, 46, 0.28) 0%,
+      rgba(10, 28, 54, 0.04) 42%,
+      rgba(5, 22, 32, 0.38) 100%
+    );
+}
+
+.login-bg-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      circle at 83% 50%,
+      rgba(251, 191, 36, 0.22) 0%,
+      rgba(249, 115, 22, 0.11) 24%,
+      transparent 54%
+    ),
+    radial-gradient(
+      circle at 26% 82%,
+      rgba(16, 185, 129, 0.14) 0%,
+      transparent 44%
+    );
+}
+
+@keyframes loginBgDrift {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0, -5px, 0);
+  }
+}
+
+/* Portrait / Vertical & Mobile Screens: Showcase Hospital Sign cleanly at top, card gracefully below */
+@media (orientation: portrait), (max-width: 820px) {
+  .login-page {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    padding: max(clamp(195px, min(38dvh, 56vw), 600px), env(safe-area-inset-top)) 0.9rem max(1.35rem, env(safe-area-inset-bottom));
+  }
+
+  .login-bg-fill {
+    display: none;
+  }
+
+  .login-bg-photo {
+    inset: 0 0 auto 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: auto;
+    min-width: 0;
+    height: min(64dvh, 112vw);
+    background-size: 138% auto;
+    background-position: 49% 16%;
+    animation: none;
+    transform: none;
+    filter: saturate(1.16) contrast(1.06) brightness(0.98);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+  }
+
+  .login-bg-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(7, 22, 46, 0.24) 0%,
+      rgba(7, 22, 46, 0.04) 22%,
+      rgba(7, 22, 46, 0.18) 38%,
+      rgba(7, 21, 38, 0.72) 56%,
+      rgba(6, 20, 36, 0.94) 100%
+    );
+  }
+
+  .login-bg-glow {
+    background:
+      radial-gradient(
+        circle at 50% 66%,
+        rgba(251, 191, 36, 0.22) 0%,
+        rgba(249, 115, 22, 0.12) 28%,
+        transparent 62%
+      ),
+      radial-gradient(
+        circle at 50% 96%,
+        rgba(16, 185, 129, 0.18) 0%,
+        transparent 48%
+      );
+  }
+}
+
+/* Medium Landscape (e.g. small laptops / landscape tablets) */
+@media (min-width: 821px) and (max-width: 1180px) and (orientation: landscape) {
+  .login-page {
+    padding-right: clamp(0.85rem, 2vw, 1.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-bg-photo {
+    animation: none;
+    transform: none;
+  }
 }
 
 .login-card {
@@ -151,6 +256,21 @@ body {
   text-align: center;
   position: relative;
   z-index: 1;
+}
+
+.login-card--qr {
+  max-width: min(405px, 100%);
+}
+
+.login-card--verify {
+  max-width: min(430px, 100%);
+}
+
+@media (orientation: portrait), (max-width: 820px) {
+  .login-card--qr,
+  .login-card--verify {
+    max-width: min(450px, 100%);
+  }
 }
 
 @media (max-width: 480px) {
