@@ -1017,18 +1017,19 @@ export default function Login() {
 
     return (
         <div className="login-page">
-            {/* Dimensional Background Text */}
-            <div className="login-bg-text" aria-hidden="true">
-                <span className="login-bg-word login-bg-word--1">NKP</span>
-                <span className="login-bg-word login-bg-word--2">NKP</span>
-           </div>
+            {/* Luxury Nakornping Hospital Photo Background + Editorial Vignette */}
+            <div className="login-bg-stage" aria-hidden="true">
+                <div className="login-bg-fill" />
+                <div className="login-bg-photo" />
+                <div className="login-bg-scrim" />
+                <div className="login-bg-glow" />
+            </div>
 
             {autoLoginState.active ? (
                 <div
-                    className="login-card overflow-hidden"
+                    className="login-card login-card--verify overflow-hidden"
                     style={{
                         position: 'relative',
-                        maxWidth: '460px',
                         width: '100%',
                         background: 'linear-gradient(170deg, #b8d3ec 0%, #d4e6f6 50%, #c2dfea 100%)',
                         border: '2.5px solid #f97316',
@@ -1506,16 +1507,15 @@ export default function Login() {
                 </div>
             ) : (
             <div
-                className="login-card overflow-hidden"
+                className="login-card login-card--qr overflow-hidden"
                 style={{
                     position: 'relative',
-                    maxWidth: '470px',
-                    padding: '1.85rem 1.85rem 1.75rem',
+                    padding: '1.65rem 1.65rem 1.55rem',
                     border: '2px solid transparent',
                     background:
-                        'linear-gradient(170deg, rgba(255, 255, 255, 0.99) 0%, rgba(255, 251, 235, 0.96) 100%) padding-box, linear-gradient(135deg, #f97316 0%, #facc15 30%, #fb923c 62%, #f59e0b 84%, #fde047 100%) border-box',
+                        'linear-gradient(170deg, rgba(255, 255, 255, 0.93) 0%, rgba(255, 251, 235, 0.89) 100%) padding-box, linear-gradient(135deg, #f97316 0%, #facc15 30%, #fb923c 62%, #f59e0b 84%, #fde047 100%) border-box',
                     boxShadow:
-                        '0 22px 48px -14px rgba(249, 115, 22, 0.34), 0 6px 18px -4px rgba(245, 158, 11, 0.28), 0 0 0 1px rgba(249, 115, 22, 0.24), 0 0 16px rgba(250, 204, 21, 0.36), inset 0 1.5px 2px rgba(255, 255, 255, 0.98), inset 0 -1.5px 3px rgba(249, 115, 22, 0.16)',
+                        '0 32px 72px -14px rgba(2, 10, 24, 0.62), 0 14px 36px -8px rgba(249, 115, 22, 0.36), 0 0 0 1px rgba(253, 224, 71, 0.35), 0 0 24px rgba(250, 204, 21, 0.42), inset 0 1.5px 2px rgba(255, 255, 255, 0.98), inset 0 -1.5px 3px rgba(249, 115, 22, 0.16)',
                 }}
             >
                 {/* 2. Large Luxury QR Code Showcase at Top (Primary Entry for Partner Companies) */}
