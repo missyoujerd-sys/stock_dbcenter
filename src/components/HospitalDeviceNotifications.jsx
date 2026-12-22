@@ -434,48 +434,49 @@ export default function HospitalDeviceNotifications({
             </div>
 
             {/* Tabs + Admin Action Toolbar */}
-            <div className="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="px-2.5 sm:px-6 py-2.5 sm:py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('alerts')}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
+                  className={`min-w-0 w-full overflow-hidden inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs md:text-[13px] font-black border cursor-pointer transition-all touch-manipulation ${
                     activeTab === 'alerts'
                       ? 'bg-[#0b2545] text-amber-300 border-[#0b2545] shadow-sm'
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Bell size={14} className="shrink-0" />
-                  <span>แจ้งเตือน ({notifications.length})</span>
+                  <Bell size={13} className="shrink-0" />
+                  <span className="truncate">แจ้งเตือน ({notifications.length})</span>
                   {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] leading-none">
-                      {unreadCount} ใหม่
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9.5px] sm:text-[10px] leading-none shrink-0">
+                      {unreadCount}
+                      <span className="hidden sm:inline"> ใหม่</span>
                     </span>
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('registry')}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
+                  className={`min-w-0 w-full overflow-hidden inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs md:text-[13px] font-black border cursor-pointer transition-all touch-manipulation ${
                     activeTab === 'registry'
                       ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Database size={14} className="shrink-0" />
-                  <span>ฐานข้อมูลอุปกรณ์ ({hospitalDevices.length})</span>
+                  <Database size={13} className="shrink-0" />
+                  <span className="truncate">ฐานข้อมูลอุปกรณ์ ({hospitalDevices.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('logs')}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
+                  className={`min-w-0 w-full overflow-hidden inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs md:text-[13px] font-black border cursor-pointer transition-all touch-manipulation ${
                     activeTab === 'logs'
                       ? 'bg-sky-700 text-white border-sky-700 shadow-sm'
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Clock size={14} className="shrink-0" />
-                  <span>ประวัติเข้าใช้งาน ({accessLogs.length})</span>
+                  <Clock size={13} className="shrink-0" />
+                  <span className="truncate">ประวัติเข้าใช้งาน ({accessLogs.length})</span>
                 </button>
                 <button
                   type="button"
@@ -483,14 +484,14 @@ export default function HospitalDeviceNotifications({
                     setActiveTab('partners');
                     setPartnerFormError('');
                   }}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
+                  className={`min-w-0 w-full overflow-hidden inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs md:text-[13px] font-black border cursor-pointer transition-all touch-manipulation ${
                     activeTab === 'partners'
                       ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
                       : 'bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10'
                   }`}
                 >
-                  <Building2 size={14} className="shrink-0" />
-                  <span>เพิ่มบริษัทคู่ค้า ({partnerCompanies.length})</span>
+                  <Building2 size={13} className="shrink-0" />
+                  <span className="truncate">เพิ่มบริษัทคู่ค้า ({partnerCompanies.length})</span>
                 </button>
               </div>
 
@@ -761,17 +762,17 @@ export default function HospitalDeviceNotifications({
                   return (
                     <div
                       key={dev.deviceId}
-                      className={`rounded-2xl p-3.5 border flex items-start justify-between gap-3 ${
+                      className={`rounded-2xl p-3 sm:p-3.5 border flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-3 ${
                         isCurrent
                           ? 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/40'
                           : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
                       }`}
                     >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[#0b2545] text-amber-300 flex items-center justify-center shrink-0">
-                          {isMobile ? <Smartphone size={18} /> : <Laptop size={18} />}
+                      <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0b2545] text-amber-300 flex items-center justify-center shrink-0">
+                          {isMobile ? <Smartphone size={17} /> : <Laptop size={17} />}
                         </div>
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-200 font-mono text-[10.5px] font-black">
                               {dev.partnerId || 'NKP'}
@@ -786,21 +787,21 @@ export default function HospitalDeviceNotifications({
                             )}
                           </div>
                           {dev.userName && (
-                            <div className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-center gap-1 flex-wrap break-words">
-                              <Lock size={11} className="shrink-0" />
+                            <div className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-start gap-1 break-words">
+                              <Lock size={11} className="shrink-0 mt-0.5" />
                               <span>ผู้ใช้งาน: {dev.userName}{dev.computerName ? ` (${dev.computerName})` : ''}</span>
                             </div>
                           )}
                           {!dev.userName && dev.computerName && (
-                            <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 flex items-center gap-1 flex-wrap break-all">
-                              <Lock size={11} className="shrink-0" />
+                            <div className="text-xs font-mono font-black text-amber-700 dark:text-amber-300 flex items-start gap-1 break-all">
+                              <Lock size={11} className="shrink-0 mt-0.5" />
                               <span>ชื่อเครื่อง: {dev.computerName}</span>
                             </div>
                           )}
-                          <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 flex-wrap">
+                          <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
                             <span>{dev.deviceName}{dev.osName ? ` • ${dev.osName}` : ''}</span>
                           </div>
-                          <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                          <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 break-words">
                             {dev.macAddress ? (
                               <>MAC: <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">{dev.macAddress}</span></>
                             ) : (
@@ -823,7 +824,7 @@ export default function HospitalDeviceNotifications({
                             setRevokingId(null);
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-[11px] font-black cursor-pointer shrink-0 disabled:opacity-50"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-xs sm:text-[11px] font-black cursor-pointer shrink-0 disabled:opacity-50 touch-manipulation"
                       >
                         {revokingId === dev.deviceId ? (
                           <Loader2 size={13} className="animate-spin" />
