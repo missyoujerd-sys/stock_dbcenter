@@ -43,14 +43,14 @@ export default function Inventory() {
 
     useEffect(() => {
         const passRef = ref(db, 'settings/adminPassword');
-        onValue(passRef, (snapshot) => {
+        const unsubPass = onValue(passRef, (snapshot) => {
             if (snapshot.exists()) {
                 setAdminPassword(snapshot.val());
             }
         });
 
         const usersStatusRef = ref(db, 'users_status');
-        onValue(usersStatusRef, (snapshot) => {
+        const unsubUsers = onValue(usersStatusRef, (snapshot) => {
             const data = snapshot.val();
             const list = [];
             if (data) {
@@ -64,7 +64,7 @@ export default function Inventory() {
         });
 
         const stocksRef = ref(db, 'stocks');
-        const unsubscribe = onValue(stocksRef, (snapshot) => {
+        const unsubStocks = onValue(stocksRef, (snapshot) => {
             const data = snapshot.val();
             const loadedStocks = [];
             let total = 0, available = 0, distributed = 0;
@@ -96,7 +96,11 @@ export default function Inventory() {
             setLoading(false);
         });
 
-        return unsubscribe;
+        return () => {
+            unsubPass();
+            unsubUsers();
+            unsubStocks();
+        };
     }, []);
 
     const StatusSummaryBar = () => (

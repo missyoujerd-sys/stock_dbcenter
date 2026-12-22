@@ -22,6 +22,40 @@ import {
     PieChart, Pie, Cell
 } from 'recharts';
 
+const DATE_FMT_TH = new Intl.DateTimeFormat('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+});
+
+const TIME_FMT_TH = new Intl.DateTimeFormat('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+});
+
+// Isolated live clock chip so Dashboard charts & tables do NOT re-render every second on mobile
+const LiveClockChip = React.memo(function LiveClockChip() {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const timer = setInterval(() => setNow(new Date()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    return (
+        <div className="db-chip" style={{ borderLeft: '4px solid #60a5fa' }}>
+            <div className="db-chip-top">
+                <div className="db-chip-dot" style={{ backgroundColor: '#60a5fa', boxShadow: '0 0 10px rgba(96,165,250,0.8)' }}></div>
+                <span className="db-chip-label" style={{ color: '#93c5fd' }}>วัน/เวลาปัจจุบัน</span>
+            </div>
+            <div className="db-chip-value" style={{ fontSize: '1.4rem' }}>{DATE_FMT_TH.format(now)}</div>
+            <div className="db-chip-sub" style={{ fontFamily: 'monospace', fontSize: '1.1rem', color: '#bfdbfe', letterSpacing: '1.5px', marginTop: '2px' }}>{TIME_FMT_TH.format(now)}</div>
+        </div>
+    );
+});
+
 export default function Dashboard() {
     const { isAdmin, isAdmin_2 } = useAuth();
     const [stocks, setStocks] = useState([]);
@@ -47,7 +81,6 @@ export default function Dashboard() {
         distributed: 0
     });
 
-    const [currentTime, setCurrentTime] = useState(new Date());
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isRefreshingDist, setIsRefreshingDist] = useState(false);
 
@@ -113,11 +146,6 @@ export default function Dashboard() {
         update(stockRef, { pendingSurvey: !stock.pendingSurvey });
     };
 
-    useEffect(() => {
-        const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-        return () => clearInterval(timer);
-    }, []);
-
     // Auto-reload page every 10 seconds to stay up-to-date
     /*useEffect(() => {
         const autoReload = setInterval(() => {
@@ -125,23 +153,6 @@ export default function Dashboard() {
         }, 50000);
         return () => clearInterval(autoReload);
     }, []);*/
-
-    const formatDate = (date) => {
-        return new Intl.DateTimeFormat('th-TH', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-        }).format(date);
-    };
-
-    const formatTime = (date) => {
-        return new Intl.DateTimeFormat('th-TH', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false
-        }).format(date);
-    };
 
     useEffect(() => {
         const stocksRef = ref(db, 'stocks');
@@ -257,26 +268,36 @@ export default function Dashboard() {
         setShowDetailModal(true);
     };
 
-    const incomingStocks = stocks.filter(stock => stock.status === 'รับเข้า');
-    const distributedStocks = stocks.filter(stock => stock.status === 'จำหน่าย');
+    const incomingStocks = useMemo(
+        () => stocks.filter(stock => stock.status === 'รับเข้า'),
+        [stocks]
+    );
+    const distributedStocks = useMemo(
+        () => stocks.filter(stock => stock.status === 'จำหน่าย'),
+        [stocks]
+    );
 
-    const filteredIncoming = incomingStocks.filter(stock => {
-        if (!searchTerm) return true;
+    const filteredIncoming = useMemo(() => {
+        if (!searchTerm) return incomingStocks.slice(0, 50);
         const term = searchTerm.toLowerCase();
-        return (stock.assetId || '').toLowerCase().includes(term) ||
-               (stock.serialNumber || '').toLowerCase().includes(term) ||
-               (stock.brandModel || '').toLowerCase().includes(term);
-    }).slice(0, 50);
+        return incomingStocks.filter(stock =>
+            (stock.assetId || '').toLowerCase().includes(term) ||
+            (stock.serialNumber || '').toLowerCase().includes(term) ||
+            (stock.brandModel || '').toLowerCase().includes(term)
+        ).slice(0, 50);
+    }, [incomingStocks, searchTerm]);
 
-    const filteredDistributed = distributedStocks.filter(stock => {
-        if (!searchTermDist) return true;
+    const filteredDistributed = useMemo(() => {
+        if (!searchTermDist) return distributedStocks.slice(0, 50);
         const term = searchTermDist.toLowerCase();
-        return (stock.assetId || '').toLowerCase().includes(term) ||
-               (stock.serialNumber || '').toLowerCase().includes(term) ||
-               (stock.brandModel || '').toLowerCase().includes(term) ||
-               (stock.distributionBox || '').toLowerCase().includes(term) ||
-               (stock.distributionDate || '').toLowerCase().includes(term);
-    }).slice(0, 50);
+        return distributedStocks.filter(stock =>
+            (stock.assetId || '').toLowerCase().includes(term) ||
+            (stock.serialNumber || '').toLowerCase().includes(term) ||
+            (stock.brandModel || '').toLowerCase().includes(term) ||
+            (stock.distributionBox || '').toLowerCase().includes(term) ||
+            (stock.distributionDate || '').toLowerCase().includes(term)
+        ).slice(0, 50);
+    }, [distributedStocks, searchTermDist]);
 
     // Keep backward‑compat alias
     const displayStocks = filteredIncoming;
@@ -529,14 +550,7 @@ export default function Dashboard() {
 
                 {/* Stat chips */}
                 <div className="db-hero-chips">
-                    <div className="db-chip" style={{ borderLeft: '4px solid #60a5fa' }}>
-                        <div className="db-chip-top">
-                            <div className="db-chip-dot" style={{ backgroundColor: '#60a5fa', boxShadow: '0 0 10px rgba(96,165,250,0.8)' }}></div>
-                            <span className="db-chip-label" style={{ color: '#93c5fd' }}>วัน/เวลาปัจจุบัน</span>
-                        </div>
-                        <div className="db-chip-value" style={{ fontSize: '1.4rem' }}>{formatDate(currentTime)}</div>
-                        <div className="db-chip-sub" style={{ fontFamily: 'monospace', fontSize: '1.1rem', color: '#bfdbfe', letterSpacing: '1.5px', marginTop: '2px' }}>{formatTime(currentTime)}</div>
-                    </div>
+                    <LiveClockChip />
                     <div className="db-chip db-chip--total">
                         <div className="db-chip-top">
                             <div className="db-chip-dot db-chip-dot--total"></div>

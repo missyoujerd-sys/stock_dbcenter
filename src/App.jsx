@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Layout from './components/Layout';
 
@@ -36,7 +36,7 @@ function DeviceCheckSpinner() {
   );
 }
 
-function PrivateRoute({ children }) {
+function AuthenticatedLayoutRoute() {
   const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading } = useAuth();
   if (!currentUser) return <Navigate to="/login" replace />;
   if (isDeviceCenterOnly) return <Navigate to="/device-center" replace />;
@@ -44,19 +44,17 @@ function PrivateRoute({ children }) {
   if (!isDeviceVerified) {
     return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
   }
-  return <Layout>{children}</Layout>;
+  return (
+    <Layout>
+      <Outlet />
+    </Layout>
+  );
 }
 
-function AdminRoute({ children }) {
-  const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading } = useAuth();
-  if (!currentUser) return <Navigate to="/login" replace />;
-  if (isDeviceCenterOnly) return <Navigate to="/device-center" replace />;
-  if (deviceLoading) return <DeviceCheckSpinner />;
-  if (!isDeviceVerified) {
-    return isAdmin_2 ? <DeviceVerificationGate /> : <Navigate to="/login" replace />;
-  }
+function RequireAdminRoute() {
+  const { isAdmin_2 } = useAuth();
   if (!isAdmin_2) return <Navigate to="/job-search" replace />;
-  return <Layout>{children}</Layout>;
+  return <Outlet />;
 }
 
 function DeviceCenterRoute() {
@@ -92,84 +90,36 @@ function App() {
           {/* Public route - no login required */}
           <Route path="/repair/public" element={<RepairPublicSearch />} />
           <Route path="/repair/public/:id" element={<RepairPublicSearch />} />
-          <Route path="/" element={
-            <AdminRoute>
-              <Dashboard />
-            </AdminRoute>
-          } />
-          <Route path="/incoming" element={
-            <AdminRoute>
-              <ErrorBoundary>
-                <IncomingStock />
-              </ErrorBoundary>
-            </AdminRoute>
-          } />
-          <Route path="/distribution" element={
-            <AdminRoute>
-              <Distribution />
-            </AdminRoute>
-          } />
-          <Route path="/inventory" element={
-            <AdminRoute>
-              <Inventory />
-            </AdminRoute>
-          } />
-          <Route path="/computer-equipment" element={
-            <AdminRoute>
-              <ComputerEquipment />
-            </AdminRoute>
-          } />
-          <Route path="/borrow" element={
-            <AdminRoute>
-              <BorrowReturn />
-            </AdminRoute>
-          } />
-          <Route path="/chat" element={
-            <AdminRoute>
-              <ChatRoom />
-            </AdminRoute>
-          } />
-          <Route path="/repair" element={
-            <AdminRoute>
-              <RepairDashboard />
-            </AdminRoute>
-          } />
-          <Route path="/repair/entry" element={
-            <AdminRoute>
-              <RepairEntry />
-            </AdminRoute>
-          } />
-          <Route path="/repair/view/:id" element={
-            <PrivateRoute>
-              <RepairView />
-            </PrivateRoute>
-          } />
-          <Route path="/repair/edit/:id" element={
-            <AdminRoute>
-              <RepairEntry />
-            </AdminRoute>
-          } />
-          <Route path="/repair/dashboard" element={
-            <AdminRoute>
-              <RepairDashboard />
-            </AdminRoute>
-          } />
-          <Route path="/internal-repair" element={
-            <AdminRoute>
-              <InternalRepair />
-            </AdminRoute>
-          } />
-          <Route path="/job-search" element={
-            <PrivateRoute>
-              <JobSearch />
-            </PrivateRoute>
-          } />
-          <Route path="/qr-login" element={
-            <AdminRoute>
-              <QrAutoLogin />
-            </AdminRoute>
-          } />
           <Route path="/device-center" element={<DeviceCenterRoute />} />
+
+          {/* Persistent Layout Route: keeps header, mobile drawer & subscriptions alive across all menu switches */}
+          <Route element={<AuthenticatedLayoutRoute />}>
+            <Route path="/repair/view/:id" element={<RepairView />} />
+            <Route path="/job-search" element={<JobSearch />} />
+            <Route element={<RequireAdminRoute />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route
+                path="/incoming"
+                element={
+                  <ErrorBoundary>
+                    <IncomingStock />
+                  </ErrorBoundary>
+                }
+              />
+              <Route path="/distribution" element={<Distribution />} />
+              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/computer-equipment" element={<ComputerEquipment />} />
+              <Route path="/borrow" element={<BorrowReturn />} />
+              <Route path="/chat" element={<ChatRoom />} />
+              <Route path="/repair" element={<RepairDashboard />} />
+              <Route path="/repair/entry" element={<RepairEntry />} />
+              <Route path="/repair/edit/:id" element={<RepairEntry />} />
+              <Route path="/repair/dashboard" element={<RepairDashboard />} />
+              <Route path="/internal-repair" element={<InternalRepair />} />
+              <Route path="/qr-login" element={<QrAutoLogin />} />
+            </Route>
+          </Route>
+
           <Route path="*" element={<DefaultFallbackRoute />} />
         </Routes>
         {/* Floating Chat Bubble - available on all authenticated & verified devices */}

@@ -134,14 +134,14 @@ export default function Distribution() {
 
     useEffect(() => {
         const passRef = ref(db, 'settings/adminPassword');
-        onValue(passRef, (snapshot) => {
+        const unsubPass = onValue(passRef, (snapshot) => {
             if (snapshot.exists()) {
                 setAdminPassword(snapshot.val());
             }
         });
 
         const stocksRef = ref(db, 'stocks');
-        const unsubscribe = onValue(stocksRef, (snapshot) => {
+        const unsubStocks = onValue(stocksRef, (snapshot) => {
             const data = snapshot.val();
             const loadedStocks = [];
             let total = 0, available = 0, distributed = 0;
@@ -191,7 +191,10 @@ export default function Distribution() {
             }
         });
 
-        return unsubscribe;
+        return () => {
+            unsubPass();
+            unsubStocks();
+        };
     }, []);
 
     const handleInfoClick = (e, item) => {

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, LayoutGrid, LogOut, Menu, ShieldCheck } from 'lucide-react';
-import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import { usePartnerCompanies } from '../data/partnerCompanies';
 import CompanyEmblem from './CompanyEmblem';
 
 /**
@@ -19,6 +19,7 @@ export default function PartnerSwitcherMenu({
   iconOnly = false,
   hideTriggerEmblem = false,
 }) {
+  const partnerCompanies = usePartnerCompanies();
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 64, left: 16, openUp: false, bottom: 0, maxH: 420 });
   const containerRef = useRef(null);
@@ -189,7 +190,7 @@ export default function PartnerSwitcherMenu({
 
             {/* Scrollable Company Options */}
             <div className="p-2 flex-1 min-h-0 overflow-y-auto space-y-1.5 bg-gradient-to-b from-slate-50/70 to-white dark:from-slate-900 dark:to-slate-950">
-              {PARTNER_COMPANIES.map((company) => {
+              {partnerCompanies.map((company) => {
                 const isSelected = company.id === partnerCompany.id;
                 return (
                   <button

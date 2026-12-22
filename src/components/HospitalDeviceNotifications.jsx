@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
+  Building2,
   Check,
   CheckCheck,
   CheckSquare,
@@ -13,12 +14,22 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Plus,
   Smartphone,
   Square,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  PARTNER_THEME_PRESETS,
+  addFirebasePartnerCompany,
+  deleteFirebasePartnerCompany,
+  deriveShortTagFromName,
+  getNextPartnerId,
+  usePartnerCompanies,
+} from '../data/partnerCompanies';
+import CompanyEmblem from './CompanyEmblem';
 
 function playAdminAlertChime() {
   try {
@@ -84,6 +95,12 @@ export default function HospitalDeviceNotifications({
   const canViewCenter = Boolean(currentUser && (isAdmin_2 || isDeviceCenterOnly));
   const canClearMessages = Boolean(currentUser && isAdmin_2);
 
+  const partnerCompanies = usePartnerCompanies();
+  const nextSuggestedPartnerId = useMemo(
+    () => getNextPartnerId(partnerCompanies),
+    [partnerCompanies]
+  );
+
   const [notifications, setNotifications] = useState([]);
   const [hospitalDevices, setHospitalDevices] = useState([]);
   const [accessLogs, setAccessLogs] = useState([]);
@@ -94,9 +111,52 @@ export default function HospitalDeviceNotifications({
   const [loggingOut, setLoggingOut] = useState(false);
   const [selectedAlertIds, setSelectedAlertIds] = useState([]);
   const [selectedLogIds, setSelectedLogIds] = useState([]);
-  const [confirmClear, setConfirmClear] = useState(null); // { target: 'alerts' | 'logs', mode: 'selected' | 'all', ids?: string[] }
+  const [confirmClear, setConfirmClear] = useState(null); // { target: 'alerts' | 'logs' | 'partner', mode?: 'selected' | 'all', ids?: string[], company?: object }
   const [isClearing, setIsClearing] = useState(false);
   const [actionNotice, setActionNotice] = useState(null); // { type: 'success' | 'error', text: string }
+
+  // New Partner Company Form State (saved to Firebase RTDB: hospital_partner_companies)
+  const [partnerNameInput, setPartnerNameInput] = useState('');
+  const [partnerIdInput, setPartnerIdInput] = useState('');
+  const [partnerShortTagInput, setPartnerShortTagInput] = useState('');
+  const [partnerSubTagInput, setPartnerSubTagInput] = useState('');
+  const [partnerThemeId, setPartnerThemeId] = useState(PARTNER_THEME_PRESETS[0].id);
+  const [savingPartner, setSavingPartner] = useState(false);
+  const [partnerFormError, setPartnerFormError] = useState('');
+
+  const selectedThemePreset = useMemo(
+    () => PARTNER_THEME_PRESETS.find((t) => t.id === partnerThemeId) || PARTNER_THEME_PRESETS[0],
+    [partnerThemeId]
+  );
+
+  const previewPartnerCompany = useMemo(() => {
+    const cleanName = partnerNameInput.trim() || 'ชื่อบริษัทคู่ค้าใหม่';
+    return {
+      id: 'preview',
+      partnerId: (partnerIdInput.trim() || nextSuggestedPartnerId).toUpperCase(),
+      name: cleanName,
+      shortTag: partnerShortTagInput.trim() || deriveShortTagFromName(cleanName),
+      subTag: partnerSubTagInput.trim() || 'PARTNER',
+      gradient: selectedThemePreset.gradient,
+      shadow: selectedThemePreset.shadow,
+      emblemBg: selectedThemePreset.emblemBg,
+      emblemText: selectedThemePreset.emblemText,
+      emblemType: 'custom',
+    };
+  }, [partnerNameInput, partnerIdInput, partnerShortTagInput, partnerSubTagInput, nextSuggestedPartnerId, selectedThemePreset]);
+
+  const sortedPartnerList = useMemo(() => {
+    const customItems = partnerCompanies
+      .filter((c) => c.isCustom)
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    const defaultItems = partnerCompanies.filter((c) => !c.isCustom);
+    return [...customItems, ...defaultItems];
+  }, [partnerCompanies]);
+
+  const customPartnerCount = useMemo(
+    () => partnerCompanies.filter((c) => c.isCustom).length,
+    [partnerCompanies]
+  );
   const initialLoadedRef = useRef(false);
   const seenNotifIdsRef = useRef(new Set());
   const toastTimerRef = useRef(null);
@@ -218,7 +278,9 @@ export default function HospitalDeviceNotifications({
   };
 
   const handleConfirmClear = async () => {
-    if (!confirmClear || !isAdmin_2 || isClearing) return;
+    if (!confirmClear || isClearing) return;
+    if (confirmClear.target !== 'partner' && !isAdmin_2) return;
+    if (confirmClear.target === 'partner' && !canViewCenter) return;
     setIsClearing(true);
     try {
       if (confirmClear.target === 'alerts') {
@@ -246,13 +308,67 @@ export default function HospitalDeviceNotifications({
           setSelectedLogIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
           showNotice('success', `เคลียร์ประวัติเข้าใช้งานที่เลือก ${idsToDelete.length} รายการเรียบร้อยแล้ว`);
         }
+      } else if (confirmClear.target === 'partner' && confirmClear.company?.id) {
+        await deleteFirebasePartnerCompany(confirmClear.company.id);
+        showNotice(
+          'success',
+          `ลบบริษัทคู่ค้า "${confirmClear.company.name}" (${confirmClear.company.partnerId}) ออกจาก Firebase เรียบร้อยแล้ว`
+        );
       }
       setConfirmClear(null);
     } catch (err) {
-      console.error('Failed to clear hospital device messages:', err);
-      showNotice('error', 'ไม่สามารถเคลียร์ข้อความได้ กรุณาลองใหม่อีกครั้ง');
+      console.error('Failed to process delete action:', err);
+      showNotice(
+        'error',
+        err?.message || 'ไม่สามารถดำเนินการได้ กรุณาลองใหม่อีกครั้ง'
+      );
     } finally {
       setIsClearing(false);
+    }
+  };
+
+  const handleAddPartnerSubmit = async (e) => {
+    e.preventDefault();
+    if (savingPartner || !canViewCenter) return;
+    setPartnerFormError('');
+
+    const cleanName = partnerNameInput.trim();
+    if (!cleanName) {
+      setPartnerFormError('กรุณากรอกชื่อบริษัทคู่ค้าก่อนบันทึก');
+      return;
+    }
+
+    setSavingPartner(true);
+    try {
+      const created = await addFirebasePartnerCompany(
+        {
+          name: cleanName,
+          partnerId: partnerIdInput.trim() || nextSuggestedPartnerId,
+          shortTag: partnerShortTagInput.trim(),
+          subTag: partnerSubTagInput.trim(),
+          themeId: partnerThemeId,
+        },
+        {
+          existingCompanies: partnerCompanies,
+          createdBy: deviceInfo?.userName || currentUser?.email || '',
+        }
+      );
+      setPartnerNameInput('');
+      setPartnerIdInput('');
+      setPartnerShortTagInput('');
+      setPartnerSubTagInput('');
+      setPartnerThemeId(
+        PARTNER_THEME_PRESETS[(partnerCompanies.length + 1) % PARTNER_THEME_PRESETS.length].id
+      );
+      showNotice(
+        'success',
+        `เพิ่มบริษัทคู่ค้า "${created.name}" (${created.partnerId}) บันทึกลง Firebase เรียบร้อยแล้ว`
+      );
+    } catch (err) {
+      console.error('Failed to add partner company:', err);
+      setPartnerFormError(err?.message || 'ไม่สามารถบันทึกบริษัทคู่ค้าลง Firebase ได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setSavingPartner(false);
     }
   };
 
@@ -274,7 +390,7 @@ export default function HospitalDeviceNotifications({
   const panelCard = (
     <>
     <div
-      className={`bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl border-2 border-amber-300/80 dark:border-slate-700 overflow-hidden flex flex-col ${
+      className={`bg-white dark:bg-slate-900 rounded-3xl max-w-5xl w-full shadow-2xl border-2 border-amber-300/80 dark:border-slate-700 overflow-hidden flex flex-col ${
         standalone ? 'h-[92dvh] sm:h-[90dvh]' : 'max-h-[90dvh]'
       }`}
       onClick={(e) => e.stopPropagation()}
@@ -318,21 +434,21 @@ export default function HospitalDeviceNotifications({
             </div>
 
             {/* Tabs + Admin Action Toolbar */}
-            <div className="px-4 sm:px-5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('alerts')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
                     activeTab === 'alerts'
-                      ? 'bg-[#0b2545] text-amber-300 border-[#0b2545]'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      ? 'bg-[#0b2545] text-amber-300 border-[#0b2545] shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Bell size={13} />
+                  <Bell size={14} className="shrink-0" />
                   <span>แจ้งเตือน ({notifications.length})</span>
                   {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] leading-none">
                       {unreadCount} ใหม่
                     </span>
                   )}
@@ -340,26 +456,41 @@ export default function HospitalDeviceNotifications({
                 <button
                   type="button"
                   onClick={() => setActiveTab('registry')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
                     activeTab === 'registry'
-                      ? 'bg-emerald-700 text-white border-emerald-700'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Database size={13} />
+                  <Database size={14} className="shrink-0" />
                   <span>ฐานข้อมูลอุปกรณ์ ({hospitalDevices.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('logs')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
                     activeTab === 'logs'
-                      ? 'bg-sky-700 text-white border-sky-700'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      ? 'bg-sky-700 text-white border-sky-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/70'
                   }`}
                 >
-                  <Clock size={13} />
+                  <Clock size={14} className="shrink-0" />
                   <span>ประวัติเข้าใช้งาน ({accessLogs.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('partners');
+                    setPartnerFormError('');
+                  }}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-black border cursor-pointer transition-all touch-manipulation whitespace-nowrap ${
+                    activeTab === 'partners'
+                      ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10'
+                  }`}
+                >
+                  <Building2 size={14} className="shrink-0" />
+                  <span>เพิ่มบริษัทคู่ค้า ({partnerCompanies.length})</span>
                 </button>
               </div>
 
@@ -705,6 +836,251 @@ export default function HospitalDeviceNotifications({
                   );
                 })
                 )
+              ) : activeTab === 'partners' ? (
+                <div className="space-y-4">
+                  {/* Add New Partner Company Form (Saved to Firebase RTDB) */}
+                  <form
+                    onSubmit={handleAddPartnerSubmit}
+                    className="rounded-2xl border-2 border-purple-200/90 dark:border-purple-500/35 bg-gradient-to-br from-purple-50/85 via-white to-amber-50/55 dark:from-slate-800/90 dark:via-slate-900 dark:to-purple-950/35 p-4 space-y-3.5 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-11 h-11 rounded-xl overflow-hidden border-2 border-amber-300/90 shadow-sm shrink-0">
+                          <CompanyEmblem company={previewPartnerCompany} size="sm" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                            <span>เพิ่มบริษัทคู่ค้ารายใหม่</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#0b2545] text-amber-300 font-mono text-[10px] font-black">
+                              {previewPartnerCompany.partnerId}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 m-0">
+                            บันทึกเก็บไว้ใน Firebase แบบเรียลไทม์และแสดงในรายการเลือกบริษัททันที
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="sm:col-span-2 space-y-1">
+                        <label
+                          htmlFor="nkp-new-partner-name"
+                          className="block text-[11px] font-black text-slate-700 dark:text-slate-200"
+                        >
+                          ชื่อบริษัทคู่ค้า <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="nkp-new-partner-name"
+                          type="text"
+                          required
+                          disabled={savingPartner}
+                          value={partnerNameInput}
+                          onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกชื่อบริษัทคู่ค้า')}
+                          onInput={(e) => e.target.setCustomValidity('')}
+                          onChange={(e) => {
+                            e.target.setCustomValidity('');
+                            setPartnerNameInput(e.target.value);
+                            if (partnerFormError) setPartnerFormError('');
+                          }}
+                          placeholder="เช่น บริษัท เชียงใหม่ เทค จำกัด หรือ ร้าน..."
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 focus:border-purple-500 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none transition-colors"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="nkp-new-partner-id"
+                          className="block text-[11px] font-black text-slate-700 dark:text-slate-200"
+                        >
+                          รหัสบริษัท (อัตโนมัติ)
+                        </label>
+                        <input
+                          id="nkp-new-partner-id"
+                          type="text"
+                          disabled={savingPartner}
+                          value={partnerIdInput}
+                          onChange={(e) => {
+                            setPartnerIdInput(e.target.value.toUpperCase());
+                            if (partnerFormError) setPartnerFormError('');
+                          }}
+                          placeholder={nextSuggestedPartnerId}
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 focus:border-purple-500 text-xs sm:text-sm font-mono font-black text-slate-900 dark:text-white outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="nkp-new-partner-short"
+                          className="block text-[11px] font-black text-slate-700 dark:text-slate-200"
+                        >
+                          ชื่อย่อบนโลโก้ <span className="font-semibold text-slate-400">(ไม่บังคับ)</span>
+                        </label>
+                        <input
+                          id="nkp-new-partner-short"
+                          type="text"
+                          maxLength={16}
+                          disabled={savingPartner}
+                          value={partnerShortTagInput}
+                          onChange={(e) => setPartnerShortTagInput(e.target.value)}
+                          placeholder={deriveShortTagFromName(partnerNameInput) || 'สร้างอัตโนมัติจากชื่อ'}
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 focus:border-purple-500 text-xs font-bold text-slate-900 dark:text-white outline-none transition-colors"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="nkp-new-partner-sub"
+                          className="block text-[11px] font-black text-slate-700 dark:text-slate-200"
+                        >
+                          คำอธิบายสั้น / หมวดหมู่ <span className="font-semibold text-slate-400">(ไม่บังคับ)</span>
+                        </label>
+                        <input
+                          id="nkp-new-partner-sub"
+                          type="text"
+                          maxLength={24}
+                          disabled={savingPartner}
+                          value={partnerSubTagInput}
+                          onChange={(e) => setPartnerSubTagInput(e.target.value)}
+                          placeholder="เช่น COMPUTER, SERVICE, NETWORK"
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 focus:border-purple-500 text-xs font-bold text-slate-900 dark:text-white outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Theme Color Picker + Submit */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300 mr-1">
+                          สีประจำบริษัท:
+                        </span>
+                        {PARTNER_THEME_PRESETS.map((preset) => {
+                          const active = preset.id === partnerThemeId;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              disabled={savingPartner}
+                              onClick={() => setPartnerThemeId(preset.id)}
+                              title={preset.label}
+                              style={{ background: preset.gradient }}
+                              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform touch-manipulation ${
+                                active
+                                  ? 'border-amber-400 scale-115 ring-2 ring-purple-500/40 shadow-sm'
+                                  : 'border-white dark:border-slate-700 opacity-85 hover:opacity-100 hover:scale-105'
+                              }`}
+                              aria-label={`เลือกสี${preset.label}`}
+                            >
+                              {active && <Check size={12} strokeWidth={3.5} className="text-white" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingPartner}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 hover:brightness-110 active:scale-[0.98] text-amber-200 border border-purple-500/40 text-xs font-black shadow-md cursor-pointer transition-all disabled:opacity-50 touch-manipulation shrink-0"
+                      >
+                        {savingPartner ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin" />
+                            <span>กำลังบันทึกลง Firebase...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus size={15} strokeWidth={3} />
+                            <span>บันทึกเพิ่มบริษัทคู่ค้า</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {partnerFormError && (
+                      <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-extrabold">
+                        {partnerFormError}
+                      </div>
+                    )}
+                  </form>
+
+                  {/* Partner Companies Directory */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <span className="text-xs font-black text-slate-700 dark:text-slate-200">
+                        รายชื่อบริษัทคู่ค้าทั้งหมด ({partnerCompanies.length} บริษัท)
+                      </span>
+                      <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300">
+                        เพิ่มใน Firebase แล้ว {customPartnerCount} รายการ
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {sortedPartnerList.map((comp) => (
+                        <div
+                          key={comp.id}
+                          className={`rounded-2xl p-3 border flex items-center justify-between gap-3 ${
+                            comp.isCustom
+                              ? 'bg-purple-50/75 dark:bg-purple-500/10 border-purple-200 dark:border-purple-500/35'
+                              : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              style={{ background: comp.gradient }}
+                              className="w-11 h-11 rounded-xl overflow-hidden border border-white/90 shadow-xs shrink-0 flex items-center justify-center"
+                            >
+                              <CompanyEmblem company={comp} size="sm" />
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-md bg-[#0b2545] text-amber-300 font-mono text-[10px] font-black">
+                                  {comp.partnerId}
+                                </span>
+                                <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white break-words">
+                                  {comp.name}
+                                </span>
+                                {comp.isCustom ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-purple-700 text-white text-[9.5px] font-black">
+                                    Firebase
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[9.5px] font-bold">
+                                    ค่าเริ่มต้น
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                                {comp.shortTag} • {comp.subTag}
+                                {comp.isCustom && comp.createdAt
+                                  ? ` • เพิ่มเมื่อ ${formatThaiDateTime(comp.createdAt)}`
+                                  : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          {comp.isCustom && (
+                            <button
+                              type="button"
+                              disabled={isClearing}
+                              onClick={() =>
+                                setConfirmClear({
+                                  target: 'partner',
+                                  company: comp,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-[11px] font-black cursor-pointer shrink-0 disabled:opacity-50 touch-manipulation"
+                            >
+                              <Trash2 size={13} />
+                              <span>ลบ</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               ) : accessLogs.length === 0 ? (
                 <div className="py-12 text-center text-sm font-bold text-slate-400">
                   ยังไม่มีประวัติวันเวลาการเข้าใช้งาน
@@ -824,12 +1200,14 @@ export default function HospitalDeviceNotifications({
                         ? confirmClear.mode === 'all'
                           ? 'ยืนยันเคลียร์ข้อความแจ้งเตือนทั้งหมด'
                           : 'ยืนยันเคลียร์ข้อความแจ้งเตือนที่เลือก'
-                        : confirmClear.mode === 'all'
-                          ? 'ยืนยันเคลียร์ประวัติเข้าใช้งานทั้งหมด'
-                          : 'ยืนยันเคลียร์ประวัติเข้าใช้งานที่เลือก'}
+                        : confirmClear.target === 'partner'
+                          ? 'ยืนยันลบบริษัทคู่ค้าออกจาก Firebase'
+                          : confirmClear.mode === 'all'
+                            ? 'ยืนยันเคลียร์ประวัติเข้าใช้งานทั้งหมด'
+                            : 'ยืนยันเคลียร์ประวัติเข้าใช้งานที่เลือก'}
                     </h4>
                     <p className="text-[11px] text-rose-100 m-0">
-                      สิทธิ์ผู้ดูแลระบบ (Admin) • การลบไม่สามารถกู้คืนได้
+                      สิทธิ์ผู้ดูแลระบบ • การลบไม่สามารถกู้คืนได้
                     </p>
                   </div>
                 </div>
@@ -850,6 +1228,14 @@ export default function HospitalDeviceNotifications({
                           ออกจากระบบใช่หรือไม่?
                         </>
                       )
+                    ) : confirmClear.target === 'partner' ? (
+                      <>
+                        ต้องการลบบริษัทคู่ค้า{' '}
+                        <span className="font-black text-rose-600 dark:text-rose-400">
+                          {confirmClear.company?.name} ({confirmClear.company?.partnerId})
+                        </span>{' '}
+                        ออกจากฐานข้อมูล Firebase ใช่หรือไม่?
+                      </>
                     ) : confirmClear.mode === 'all' ? (
                       <>
                         ต้องการลบประวัติเข้าใช้งาน<span className="font-black text-rose-600 dark:text-rose-400">ทั้งหมดในฐานข้อมูล</span>ใช่หรือไม่?
@@ -883,12 +1269,12 @@ export default function HospitalDeviceNotifications({
                       {isClearing ? (
                         <>
                           <Loader2 size={14} className="animate-spin" />
-                          <span>กำลังเคลียร์...</span>
+                          <span>{confirmClear.target === 'partner' ? 'กำลังลบ...' : 'กำลังเคลียร์...'}</span>
                         </>
                       ) : (
                         <>
                           <Trash2 size={14} />
-                          <span>ยืนยันเคลียร์ข้อความ</span>
+                          <span>{confirmClear.target === 'partner' ? 'ยืนยันลบบริษัทคู่ค้า' : 'ยืนยันเคลียร์ข้อความ'}</span>
                         </>
                       )}
                     </button>
@@ -966,7 +1352,7 @@ export default function HospitalDeviceNotifications({
         type="button"
         onClick={() => setOpen(true)}
         title="แจ้งเตือนการยืนยันอุปกรณ์และฐานข้อมูลอุปกรณ์ ร.พ."
-        className="relative inline-flex items-center justify-center p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/45 shadow-sm transition-all cursor-pointer shrink-0"
+        className="relative inline-flex items-center justify-center p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-amber-700 dark:text-amber-300 border border-amber-400/45 shadow-sm transition-transform duration-100 cursor-pointer shrink-0 touch-manipulation select-none"
       >
         <Bell size={18} className={unreadCount > 0 ? 'animate-bounce' : ''} />
         {unreadCount > 0 && (

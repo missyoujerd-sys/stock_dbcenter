@@ -621,8 +621,8 @@ function inferAppleIphoneModel() {
   if (w === 428 && h === 926 && dpr === 3) return 'iPhone 12/13/14 Pro Max / Plus';
   if (w === 390 && h === 844 && dpr === 3) return 'iPhone 12/13/14';
   if (w === 414 && h === 896 && dpr === 3) return 'iPhone XS Max / 11 Pro Max';
-  if (w === 414 && h === 896 && dpr === 2) return 'iPhone XR / 11';
-  if (w === 375 && h === 812 && dpr === 3) return 'iPhone X / XS / 11 Pro / mini';
+  if (w === 414 && h === 896 && dpr === 2) return 'iPhone XR / 11 / mini';
+  if (w === 375 && h === 812 && dpr === 3) return 'iPhone Pro Max ';
   if (w === 414 && h === 736 && dpr === 3) return 'iPhone 6/7/8 Plus';
   if (w === 375 && h === 667 && dpr === 2) return 'iPhone SE / 8';
   return 'iPhone';

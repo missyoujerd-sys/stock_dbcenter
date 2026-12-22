@@ -29,7 +29,7 @@ import {
     validateThaiOperatorName,
 } from '../utils/deviceHelper';
 import PartnerCompanyModal from '../components/PartnerCompanyModal';
-import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import { usePartnerCompanies } from '../data/partnerCompanies';
 import mophLogo from '../assets/moph-logo.png?inline';
 
 const DEFAULT_QR_CREDS = { username: 'itt', password: 'ittitt12345678' };
@@ -112,6 +112,7 @@ export default function Login() {
     let userRef = useRef();
     const passwordRef = useRef();
     const { currentUser, isAdmin_2, isDeviceCenterOnly, isDeviceVerified, deviceLoading, login, logout, resetCurrentDeviceVerification, selectPartnerCompany, trustCurrentDevice } = useAuth();
+    const partnerCompanies = usePartnerCompanies();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const [error, setError] = useState('');
@@ -822,7 +823,7 @@ export default function Login() {
 
         const activeCompany =
             autoLoginState.company ||
-            PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+            partnerCompanies.find((c) => c.id === selectedPartnerId) ||
             null;
         if (!activeCompany) {
             setConfirmError('กรุณาเลือกบริษัทคู่ค้า ร.พ.นครพิงค์ *');
@@ -1118,7 +1119,7 @@ export default function Login() {
                         {(() => {
                             const activePreviewCompany =
                                 autoLoginState.company ||
-                                PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+                                partnerCompanies.find((c) => c.id === selectedPartnerId) ||
                                 null;
                             return (
                                 <div style={{
@@ -1265,7 +1266,7 @@ export default function Login() {
 
                         {/* Mark 3: Required Nakornping Partner Company Selector (Compact Centered) */}
                         {!autoLoginState.company && (() => {
-                            const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
+                            const selectedComp = partnerCompanies.find((c) => c.id === selectedPartnerId) || null;
                             return (
                                 <div style={{
                                     display: 'flex',
@@ -1360,7 +1361,7 @@ export default function Login() {
                                         <option value="" style={{ color: '#64748b', background: '#ffffff' }}>
                                             -- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --
                                         </option>
-                                        {PARTNER_COMPANIES.map((comp) => (
+                                        {partnerCompanies.map((comp) => (
                                             <option key={comp.id} value={comp.id} style={{ color: '#0b2545', background: '#ffffff' }}>
                                                 {comp.partnerId} • {comp.name}
                                             </option>
