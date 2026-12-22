@@ -922,25 +922,41 @@ async function fetchLocalSystemDeviceInfo() {
     }
   }
 
-  // 3. Local Windows Hospital Device Agent on loopback (probe both in parallel with tight 450ms timeout)
-  const agentUrls = [
-    'http://127.0.0.1:47891/api/system-device-info',
-    'http://localhost:47891/api/system-device-info',
-  ];
-  const probeAgent = async (agentUrl) => {
-    const agentController = new AbortController();
-    const agentTimer = setTimeout(() => agentController.abort(), 450);
-    try {
-      const res = await fetch(agentUrl, {
-        cache: 'no-store',
-        signal: agentController.signal,
-      });
-      if (!res.ok) return null;
+  // 3. Local Windows Hospital Device Agent on IPv4 loopback (127.0.0.1:47891 only;
+  //    both nkp-device-agent.mjs and nkp-device-agent.ps1 bind strictly to 127.0.0.1,
+  //    never ::1/localhost, and mobile devices never run a local Windows agent).
+  const uaStr = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isMobileUa = /iphone|ipad|ipod|android/i.test(uaStr);
+  if (isMobileUa) return null;
+
+  const AGENT_SKIP_KEY = 'nkp_local_agent_absent_until';
+  try {
+    const skipUntil = Number(sessionStorage.getItem(AGENT_SKIP_KEY) || '0');
+    if (skipUntil > Date.now()) {
+      return null;
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+
+  const agentController = new AbortController();
+  const agentTimer = setTimeout(() => agentController.abort(), 450);
+  try {
+    const res = await fetch('http://127.0.0.1:47891/api/system-device-info', {
+      cache: 'no-store',
+      signal: agentController.signal,
+    });
+    if (res.ok) {
       const json = await res.json();
       const resolvedName = (json?.hostname || json?.computerName || '').trim();
       const resolvedMac = normalizeMacAddress(json?.macAddress || '');
       const resolvedIp = normalizeIpAddress(json?.ipAddress || '');
       if (json?.available && (resolvedName || resolvedMac || resolvedIp)) {
+        try {
+          sessionStorage.removeItem(AGENT_SKIP_KEY);
+        } catch {
+          // Ignore
+        }
         return {
           ...json,
           computerName: resolvedName,
@@ -949,16 +965,17 @@ async function fetchLocalSystemDeviceInfo() {
           source: json.source || 'local-agent',
         };
       }
-      return null;
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(agentTimer);
     }
-  };
-  const agentResults = await Promise.all(agentUrls.map(probeAgent));
-  const foundAgent = agentResults.find(Boolean);
-  if (foundAgent) return foundAgent;
+  } catch {
+    // Agent not running on this desktop -> back off for 10 min in this tab to avoid repeated probes
+    try {
+      sessionStorage.setItem(AGENT_SKIP_KEY, String(Date.now() + 10 * 60 * 1000));
+    } catch {
+      // Ignore
+    }
+  } finally {
+    clearTimeout(agentTimer);
+  }
 
   return null;
 }
