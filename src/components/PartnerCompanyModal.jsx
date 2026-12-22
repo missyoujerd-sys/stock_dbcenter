@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
-import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import { usePartnerCompanies } from '../data/partnerCompanies';
 import CompanyEmblem from './CompanyEmblem';
 
 export default function PartnerCompanyModal({
@@ -11,6 +11,7 @@ export default function PartnerCompanyModal({
   loadingCompanyId = null,
   errorText = '',
 }) {
+  const partnerCompanies = usePartnerCompanies();
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -50,7 +51,7 @@ export default function PartnerCompanyModal({
                     <span>โรงพยาบาลนครพิงค์ • คู่ค้า</span>
                   </span>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/55 text-emerald-200 text-[10px] sm:text-[11px] font-black leading-tight">
-                    {PARTNER_COMPANIES.length} บริษัท
+                    {partnerCompanies.length} บริษัท
                   </span>
                 </div>
 
@@ -81,7 +82,7 @@ export default function PartnerCompanyModal({
             </div>
 
             <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3.5">
-              {PARTNER_COMPANIES.map((company) => {
+              {partnerCompanies.map((company) => {
                 const isBusy = loadingCompanyId === company.id;
                 const isDisabled = Boolean(loadingCompanyId);
 

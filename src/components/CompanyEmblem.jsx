@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowUp,
+  Building2,
   Check,
   Globe,
   Grid2x2,
@@ -168,7 +169,6 @@ export default function CompanyEmblem({ company, size, large = false }) {
           </div>
         );
       case 'gotit':
-      default:
         return (
           <div className="w-full h-full bg-gradient-to-br from-purple-600 via-violet-700 to-indigo-950 text-white flex flex-col items-center justify-center px-1 select-none">
             <Check size={19} strokeWidth={3} className="mb-0.5 text-amber-300 drop-shadow-xs" />
@@ -178,6 +178,28 @@ export default function CompanyEmblem({ company, size, large = false }) {
             </span>
           </div>
         );
+      default: {
+        const badgeTag = String(company.shortTag || company.name || 'PARTNER').trim().slice(0, 11);
+        const badgeSub = String(company.subTag || 'PARTNER').trim().slice(0, 14);
+        return (
+          <div
+            style={{
+              background:
+                company.gradient ||
+                'linear-gradient(160deg, #2563eb 0%, #1d4ed8 55%, #1e3a8a 100%)',
+            }}
+            className="w-full h-full text-white flex flex-col items-center justify-center px-1 select-none text-center"
+          >
+            <Building2 size={17} strokeWidth={2.4} className="mb-0.5 text-amber-200 drop-shadow-xs shrink-0" />
+            <span className="text-[8px] font-black tracking-tight leading-tight max-w-full truncate">
+              {badgeTag}
+            </span>
+            <span className="text-[5.5px] font-bold text-white/80 mt-0.5 leading-none max-w-full truncate">
+              {badgeSub}
+            </span>
+          </div>
+        );
+      }
     }
   };
 

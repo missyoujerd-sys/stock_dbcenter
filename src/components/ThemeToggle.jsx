@@ -7,8 +7,9 @@ export default function ThemeToggle() {
 
   return (
     <button
+      type="button"
       onClick={toggleTheme}
-      className={`relative p-2 rounded-full transition-all duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] border shadow-[0_4px_15px_rgba(0,0,0,0.1)] overflow-hidden group hover:scale-105 active:scale-95 ${
+      className={`relative p-2 rounded-full transition-all duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] border shadow-[0_4px_15px_rgba(0,0,0,0.1)] overflow-hidden group hover:scale-105 active:scale-95 touch-manipulation select-none cursor-pointer ${
         isDarkMode 
         ? 'bg-[#1e293b] border-blue-500/50 hover:border-blue-400' 
         : 'bg-white/80 border-amber-200/50 hover:border-amber-300'

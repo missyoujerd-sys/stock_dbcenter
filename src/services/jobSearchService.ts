@@ -165,7 +165,7 @@ export function getJobBucket(job: JobRecord): Exclude<JobStatusTab, 'all'> {
 
 export function matchesPartnerCompany(
   job: JobRecord,
-  partnerCompany: { id?: string; name?: string } | null
+  partnerCompany: { id?: string; name?: string; shortTag?: string } | null
 ): boolean {
   if (!partnerCompany) return true;
   const targetText = `${job.companyName || ''} ${job.receiverName || ''} ${job.partnerActivity?.acceptedCompany || ''}`.toLowerCase();
@@ -177,11 +177,16 @@ export function matchesPartnerCompany(
   }
 
   const cleanName = String(partnerCompany.name || '')
-    .replace(/^บริษัท\s*/i, '')
-    .replace(/^ร้าน\s*/i, '')
+    .replace(/^(บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|ร้าน)\s*/i, '')
+    .replace(/\s*(จำกัด(\s*\(มหาชน\))?|co\.?,?\s*ltd\.?)$/i, '')
     .trim()
     .toLowerCase();
   if (cleanName && targetText.includes(cleanName)) {
+    return true;
+  }
+
+  const cleanShortTag = String(partnerCompany.shortTag || '').trim().toLowerCase();
+  if (cleanShortTag && cleanShortTag.length >= 2 && cleanShortTag !== 'partner' && targetText.includes(cleanShortTag)) {
     return true;
   }
 

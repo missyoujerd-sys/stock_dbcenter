@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { db } from "../firebase";
@@ -28,12 +29,34 @@ import {
   QrCode
 } from "lucide-react";
 import emblemSvg from "../assets/emblem.svg";
+import catAvatarImg from "../assets/cat-avatar.png";
 import ThemeToggle from "./ThemeToggle";
 import PartnerCompanyModal from "./PartnerCompanyModal";
 import PartnerSwitcherMenu from "./PartnerSwitcherMenu";
 import CompanyEmblem from "./CompanyEmblem";
 import { TrustedDevicesModal } from "./DeviceVerificationGate";
 import HospitalDeviceNotifications from "./HospitalDeviceNotifications";
+
+function useIsDesktopViewport() {
+  const [isDesktop, setIsDesktop] = React.useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  return isDesktop;
+}
 
 
 export default function Layout({ children }) {
@@ -47,10 +70,35 @@ export default function Layout({ children }) {
   const [showTrustedDevices, setShowTrustedDevices] = React.useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const isDesktop = useIsDesktopViewport();
+  const mainScrollRef = React.useRef(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(false);
   const [isGridMode, setIsGridMode] = React.useState(false);
   const [gridVisible, setGridVisible] = React.useState(false);
+
+  // Close mobile menu and reset content scroll on route changes or switching to desktop
+  React.useEffect(() => {
+    setIsMobileMenuOpen(false);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+  }, [location.pathname]);
+
+  React.useEffect(() => {
+    if (isDesktop && isMobileMenuOpen) {
+      setIsMobileMenuOpen(false);
+    }
+  }, [isDesktop, isMobileMenuOpen]);
+
+  React.useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileMenuOpen]);
 
   // -- สำหรับ Password Lock (Admin Inventory) --
   const [showPasswordModal, setShowPasswordModal] = React.useState(false);
@@ -71,6 +119,7 @@ export default function Layout({ children }) {
 
   const handleAdminNavClick = (e) => {
     e.preventDefault();
+    setIsMobileMenuOpen(false);
     setPasswordInput('');
     setPasswordError(false);
     setShowPasswordModal(true);
@@ -154,19 +203,25 @@ export default function Layout({ children }) {
   React.useEffect(() => {
     resetTimer();
 
+    let lastResetAt = Date.now();
     const handleActivity = () => {
-      if (!showLogoutWarningRef.current) {
-        resetTimer();
-      }
+      if (showLogoutWarningRef.current) return;
+      const now = Date.now();
+      if (now - lastResetAt < 2000) return;
+      lastResetAt = now;
+      resetTimer();
     };
 
-    const events = ["mousemove", "keydown", "scroll", "click", "touchstart"];
-    events.forEach((event) => window.addEventListener(event, handleActivity));
+    const passiveEvents = ["mousemove", "scroll", "touchstart"];
+    const activeEvents = ["keydown", "click"];
+    passiveEvents.forEach((event) => window.addEventListener(event, handleActivity, { passive: true }));
+    activeEvents.forEach((event) => window.addEventListener(event, handleActivity));
 
     return () => {
       if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
       if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-      events.forEach((event) => window.removeEventListener(event, handleActivity));
+      passiveEvents.forEach((event) => window.removeEventListener(event, handleActivity));
+      activeEvents.forEach((event) => window.removeEventListener(event, handleActivity));
     };
   }, [resetTimer]);
   // -----------------------------------------------------------------
@@ -215,46 +270,55 @@ export default function Layout({ children }) {
     );
   };
 
-  const SidebarContent = () => (
-      <div className={`flex flex-col h-full bg-white dark:bg-[#050505] text-slate-800 dark:text-slate-200 transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] relative overflow-hidden border-r border-slate-200 dark:border-slate-800 select-none w-full shadow-lg dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)]`}>
-       <div className={`absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.02] to-transparent -translate-x-full animate-[shine_4s_infinite] pointer-events-none`}></div>
-      
-      {/* Elite Atmospheric Lighting */}
-       <div className="absolute top-[-10%] right-[-15%] w-[120%] h-[40%] bg-purple-400/[0.15] dark:bg-white/[0.03] blur-[140px] rounded-full pointer-events-none transition-colors duration-[1000ms]"></div>
-      <div className="absolute bottom-[-10%] left-[-15%] w-[100%] h-[30%] bg-fuchsia-400/[0.15] dark:bg-white/[0.02] blur-[120px] rounded-full pointer-events-none transition-colors duration-[1000ms]"></div>
+  const renderSidebarContent = (isMobileDrawer = false) => {
+    const collapsed = isMobileDrawer ? false : isSidebarCollapsed;
+    return (
+      <div className={`flex flex-col h-full bg-white dark:bg-[#050505] text-slate-800 dark:text-slate-200 ${isMobileDrawer ? '' : 'transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]'} relative overflow-hidden border-r border-slate-200 dark:border-slate-800 select-none w-full shadow-lg dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)]`}>
+      {!isMobileDrawer && (
+        <>
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.02] to-transparent -translate-x-full animate-[shine_4s_infinite] pointer-events-none"></div>
+          {/* Elite Atmospheric Lighting (Desktop Only - avoids mobile GPU blur stalls) */}
+          <div className="absolute top-[-10%] right-[-15%] w-[120%] h-[40%] bg-purple-400/[0.15] dark:bg-white/[0.03] blur-[140px] rounded-full pointer-events-none transition-colors duration-[1000ms]"></div>
+          <div className="absolute bottom-[-10%] left-[-15%] w-[100%] h-[30%] bg-fuchsia-400/[0.15] dark:bg-white/[0.02] blur-[120px] rounded-full pointer-events-none transition-colors duration-[1000ms]"></div>
+        </>
+      )}
       
       {/* Micro-light Edge */}
       <div className="absolute right-0 top-0 w-[1px] h-full bg-gradient-to-b from-transparent via-white/10 to-transparent opacity-[0.25]"></div>
 
-      <div className={`flex flex-col h-full relative z-10 transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${isSidebarCollapsed ? 'py-6 px-2' : 'py-6 px-4'}`}>
+      <div className={`flex flex-col h-full relative z-10 ${isMobileDrawer ? 'py-5 px-4' : `transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${collapsed ? 'py-6 px-2' : 'py-6 px-4'}`}`}>
         {/* Toggle Sidebar Button - desktop only */}
-        <button
-          onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          className="hidden lg:flex absolute top-4 right-3 z-[60] items-center justify-center w-8 h-8 rounded-lg shadow-md hover:scale-110 transition-all duration-300 cursor-pointer border border-rose-200 hover:border-rose-300 hover:shadow-rose-200/60"
-          style={{ background: 'linear-gradient(135deg, #fff0f3 60%, #ffe4ea 100%)' }}
-          title={isSidebarCollapsed ? 'เปิด Sidebar' : 'ซ่อน Sidebar'}
-        >
-          {isSidebarCollapsed
-            ? <ChevronRight size={16} className="text-rose-500 drop-shadow-sm" strokeWidth={2.5} />
-            : <ChevronLeft size={16} className="text-rose-500 drop-shadow-sm" strokeWidth={2.5} />
-          }
-        </button>
+        {!isMobileDrawer && (
+          <button
+            type="button"
+            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            className="hidden lg:flex absolute top-4 right-3 z-[60] items-center justify-center w-8 h-8 rounded-lg shadow-md hover:scale-110 transition-all duration-300 cursor-pointer border border-rose-200 hover:border-rose-300 hover:shadow-rose-200/60"
+            style={{ background: 'linear-gradient(135deg, #fff0f3 60%, #ffe4ea 100%)' }}
+            title={collapsed ? 'เปิด Sidebar' : 'ซ่อน Sidebar'}
+          >
+            {collapsed
+              ? <ChevronRight size={16} className="text-rose-500 drop-shadow-sm" strokeWidth={2.5} />
+              : <ChevronLeft size={16} className="text-rose-500 drop-shadow-sm" strokeWidth={2.5} />
+            }
+          </button>
+        )}
         {/* Elite Branding Section */}
         {isAdmin_2 ? (
-          <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center mb-8' : 'gap-4 mb-10 px-1'} group transition-all duration-[600ms]`}>
+          <div className={`flex items-center ${collapsed ? 'justify-center mb-8' : isMobileDrawer ? 'gap-3.5 mb-5 px-1 pr-10' : 'gap-4 mb-10 px-1'} group ${isMobileDrawer ? '' : 'transition-all duration-[600ms]'}`}>
             <div className="relative shrink-0">
               {/* Pulsing Core Glow */}
-              <div className={`relative bg-white p-[-1px] rounded-full shadow-sm border border-purple-200/50 transform transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] scale-100 group-hover:scale-105 flex items-center justify-center`}>
-                <img src="/โลโก้ ร.พ ข้างขวา.png" alt="Hospital Logo" className="relative z-10 w-11 h-11 object-contain rounded-full drop-shadow-sm" style={{ filter: 'brightness(1.1)' }} />
+              <div className="relative bg-white p-[-1px] rounded-full shadow-sm border border-purple-200/50 scale-100 group-hover:scale-105 flex items-center justify-center">
+                <img src="/โลโก้ ร.พ ข้างขวา.png" alt="Hospital Logo" decoding="async" className="relative z-10 w-11 h-11 object-contain rounded-full drop-shadow-sm" style={{ filter: 'brightness(1.1)' }} />
               </div>
             </div>
-            <div className={`overflow-hidden whitespace-nowrap flex flex-col justify-center transition-all duration-[600ms] ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-[200px] opacity-100'}`}>
+            <div className={`overflow-hidden whitespace-nowrap flex flex-col justify-center ${collapsed ? 'w-0 opacity-0' : 'w-[200px] opacity-100'}`}>
               <div className="flex flex-col">
                 <div className="flex items-center gap-3 mb-1">
                   <span className="text-[16px] font-bold text-slate-700 dark:text-slate-200 font-['Prompt'] leading-tight tracking-wide drop-shadow-sm">ระบบ</span>
                   <img 
                     src="/it nkp-transparent.png" 
                     alt="IT NKP" 
+                    decoding="async"
                     className="h-[28px] object-contain opacity-90 block" 
                     style={{ clipPath: 'inset(2px)' }}
                   />
@@ -267,23 +331,24 @@ export default function Layout({ children }) {
                   <div className="h-[1px] flex-1 bg-gradient-to-r from-blue-400/30 to-transparent"></div>
                 </div>
               </div>
-              <p className="text-[11px] text-purple-600/90 dark:text-purple-400/80 font-black tracking-widest uppercase leading-none mt-3 group-hover:text-purple-700 dark:group-hover:text-purple-300 transition-colors duration-[900ms] drop-shadow-sm">ห้องซ่อมบำรุงคอมพิวเตอร์</p>
+              <p className="text-[11px] text-purple-600/90 dark:text-purple-400/80 font-black tracking-widest uppercase leading-none mt-3 group-hover:text-purple-700 dark:group-hover:text-purple-300 transition-colors duration-200 drop-shadow-sm">ห้องซ่อมบำรุงคอมพิวเตอร์</p>
             </div>
           </div>
         ) : (
-          <div className={`flex-1 flex flex-col items-center justify-center text-center transition-all duration-[600ms] ${isSidebarCollapsed ? 'mt-12 mb-6' : 'py-4 px-2'}`}>
+          <div className={`flex-1 flex flex-col items-center justify-center text-center ${collapsed ? 'mt-12 mb-6' : 'py-4 px-2'}`}>
             <div className="relative group/crest">
               <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/25 via-amber-400/25 to-blue-600/25 blur-xl opacity-85 group-hover/crest:opacity-100 transition-opacity" />
-              <div className={`relative bg-white rounded-full overflow-hidden shadow-[0_14px_35px_-6px_rgba(11,37,69,0.28)] border-[3px] border-amber-400/80 flex items-center justify-center transition-all duration-300 ${isSidebarCollapsed ? 'w-12 h-12 p-0' : 'w-36 h-36 p-0'}`}>
+              <div className={`relative bg-white rounded-full overflow-hidden shadow-[0_14px_35px_-6px_rgba(11,37,69,0.28)] border-[3px] border-amber-400/80 flex items-center justify-center transition-all duration-300 ${collapsed ? 'w-12 h-12 p-0' : 'w-36 h-36 p-0'}`}>
                 <img
                   src="/โลโก้ ร.พ ข้างขวา.png"
                   alt="Ministry of Public Health Logo"
+                  decoding="async"
                   className="w-full h-full object-cover rounded-full scale-[1.06]"
                 />
               </div>
             </div>
 
-            {!isSidebarCollapsed && (
+            {!collapsed && (
               <div className="mt-5 w-full flex flex-col items-center">
                 <span className="text-[14px] font-extrabold text-emerald-700 dark:text-emerald-400 tracking-[0.2em] uppercase">
                   กระทรวงสาธารณสุข
@@ -300,22 +365,23 @@ export default function Layout({ children }) {
         )}
 
         {/* View Toggle Button - Grid / List (Admin Only) */}
-        {!isSidebarCollapsed && isAdmin_2 && (
+        {!collapsed && isAdmin_2 && (
           <div className="flex items-center justify-between mb-3 px-1">
             <span className="text-[10px] font-black text-purple-400 dark:text-purple-500 uppercase tracking-[0.25em]">
-              {isGridMode ? 'เมนูหลัก' : 'เมนูหลัก'}
+              เมนูหลัก
             </span>
             <button
+              type="button"
               onClick={() => {
                 if (!isGridMode) {
                   setIsGridMode(true);
-                  setTimeout(() => setGridVisible(true), 50);
+                  setTimeout(() => setGridVisible(true), 30);
                 } else {
                   setGridVisible(false);
-                  setTimeout(() => setIsGridMode(false), 400);
+                  setTimeout(() => setIsGridMode(false), 220);
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black tracking-widest uppercase transition-all duration-300 border cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black tracking-widest uppercase transition-colors duration-200 border cursor-pointer touch-manipulation"
               style={isGridMode
                 ? { background: 'linear-gradient(135deg,#a855f7,#7c3aed)', color: 'white', borderColor: 'transparent', boxShadow: '0 4px 14px rgba(168,85,247,0.4)' }
                 : { background: 'rgba(168,85,247,0.08)', color: '#9333ea', borderColor: 'rgba(168,85,247,0.2)' }
@@ -334,16 +400,19 @@ export default function Layout({ children }) {
 
         {/* Elite Glass Navigation */}
         {navItems.length > 0 && (
-        <nav className={`flex-1 overflow-y-auto sidebar-scrollbar py-2 pr-1 mr-[-4px] ${isGridMode && !isSidebarCollapsed ? '' : 'space-y-2.5'}`}>
+        <nav
+          className={`flex-1 min-h-0 overflow-y-auto sidebar-scrollbar py-2 pr-1 mr-[-4px] ${isGridMode && !collapsed ? '' : 'space-y-2'}`}
+          style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}
+        >
           {/* GRID MODE */}
-          {isGridMode && !isSidebarCollapsed ? (
+          {isGridMode && !collapsed ? (
             <div
               className="grid gap-3"
               style={{
                 gridTemplateColumns: 'repeat(2, 1fr)',
                 opacity: gridVisible ? 1 : 0,
-                transform: gridVisible ? 'translateY(0)' : 'translateY(16px)',
-                transition: 'opacity 400ms cubic-bezier(0.2,0.8,0.2,1), transform 400ms cubic-bezier(0.2,0.8,0.2,1)',
+                transform: gridVisible ? 'translateY(0)' : 'translateY(12px)',
+                transition: 'opacity 220ms ease-out, transform 220ms ease-out',
               }}
             >
               {navItems.map((item, idx) => {
@@ -362,28 +431,16 @@ export default function Layout({ children }) {
                 const c = cardColors[idx % cardColors.length];
                 const cardContent = (
                   <div
-                    className="relative flex flex-col items-center justify-center gap-2 p-3 rounded-2xl cursor-pointer select-none group/card overflow-hidden"
+                    className="relative flex flex-col items-center justify-center gap-2 p-3 rounded-2xl cursor-pointer select-none group/card overflow-hidden active:scale-95 transition-transform duration-150"
                     style={{
-                      background: isActive
-                        ? c.icon
-                        : c.bg,
+                      background: isActive ? c.icon : c.bg,
                       border: `1.5px solid ${isActive ? 'rgba(255,255,255,0.4)' : c.border}`,
                       boxShadow: isActive
                         ? `0 8px 24px ${c.glow}, 0 2px 8px rgba(0,0,0,0.10), inset 0 1px 1px rgba(255,255,255,0.35)`
                         : `0 4px 14px ${c.glow}, 0 1px 4px rgba(0,0,0,0.06), inset 0 1px 1px rgba(255,255,255,0.7)`,
                       minHeight: '88px',
-                      animationDelay: `${idx * 60}ms`,
-                      transition: 'all 0.38s cubic-bezier(0.2,0.8,0.2,1)',
                     }}
                   >
-                    {/* Shine sweep */}
-                    <div className="absolute inset-0 opacity-0 group-hover/card:opacity-100 pointer-events-none"
-                      style={{ background: 'linear-gradient(120deg,transparent 30%,rgba(255,255,255,0.45) 50%,transparent 70%)', transition: 'opacity 0.4s ease', backgroundSize: '200% 100%' }}
-                    />
-                    {/* Active glow ring */}
-                    {isActive && (
-                      <div className="absolute inset-0 rounded-2xl animate-pulse" style={{ boxShadow: `inset 0 0 20px rgba(255,255,255,0.25)` }} />
-                    )}
                     {/* Lock badge */}
                     {item.locked && (
                       <span className="absolute top-1.5 right-1.5 text-[11px] z-10">🔒</span>
@@ -395,11 +452,10 @@ export default function Layout({ children }) {
                         width: '42px', height: '42px',
                         background: isActive ? 'rgba(255,255,255,0.28)' : c.icon,
                         boxShadow: `0 4px 12px ${c.glow}`,
-                        transition: 'transform 0.35s cubic-bezier(0.2,0.8,0.2,1)',
                       }}
                     >
                       {item.imgSrc ? (
-                        <img src={item.imgSrc} alt={item.name} className="w-6 h-6 object-contain drop-shadow" />
+                        <img src={item.imgSrc} alt={item.name} decoding="async" className="w-6 h-6 object-contain drop-shadow" />
                       ) : (
                         <Icon size={20} className="text-white drop-shadow" strokeWidth={2.2} />
                       )}
@@ -435,8 +491,8 @@ export default function Layout({ children }) {
                       key={item.path}
                       href="#"
                       onClick={handleAdminNavClick}
-                      className="no-underline block nav-grid-card-hover"
-                      style={{ textDecoration: 'none', animationDelay: `${idx * 60}ms` }}
+                      className="no-underline block touch-manipulation"
+                      style={{ textDecoration: 'none' }}
                     >
                       {cardContent}
                     </a>
@@ -447,8 +503,8 @@ export default function Layout({ children }) {
                     key={item.path}
                     to={item.path}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="block nav-grid-card-hover"
-                    style={{ textDecoration: 'none', animationDelay: `${idx * 60}ms` }}
+                    className="block touch-manipulation"
+                    style={{ textDecoration: 'none' }}
                   >
                     {cardContent}
                   </Link>
@@ -463,48 +519,48 @@ export default function Layout({ children }) {
               const linkContent = (
                 <>
                   {/* Icon Wrapper Circle */}
-                  <div className={`relative shrink-0 flex items-center justify-center w-11 h-11 rounded-full transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] border overflow-hidden ${
+                  <div className={`relative shrink-0 flex items-center justify-center w-11 h-11 rounded-full ${isMobileDrawer ? 'transition-colors duration-150' : 'transition-all duration-[400ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]'} border overflow-hidden ${
                     isActive 
                       ? "bg-purple-100 dark:bg-purple-900/40 border-purple-300 dark:border-purple-500/50 shadow-[0_4px_15px_rgba(168,85,247,0.3)] scale-105" 
-                      : "bg-white/50 dark:bg-slate-800/50 border-purple-200/50 dark:border-slate-600/50 group-hover:bg-white/80 dark:group-hover:bg-slate-700/60 group-hover:border-purple-300 dark:group-hover:border-purple-500/50 group-hover:scale-110"
+                      : "bg-white/50 dark:bg-slate-800/50 border-purple-200/50 dark:border-slate-600/50 group-hover:bg-white/80 dark:group-hover:bg-slate-700/60 group-hover:border-purple-300 dark:group-hover:border-purple-500/50 group-hover:scale-105"
                   }`}>
-                    {isActive && (
+                    {isActive && !isMobileDrawer && (
                       <div className="absolute inset-0 bg-blue-500 opacity-20 blur-[8px] animate-pulse"></div>
                     )}
-                    <div className={`relative z-10 transition-all duration-[600ms] ${isActive ? "text-blue-400 drop-shadow-[0_0_8px_rgba(96,165,250,0.6)]" : "text-slate-500 group-hover:text-blue-300"}`}>
+                    <div className={`relative z-10 ${isActive ? "text-blue-400 drop-shadow-[0_0_8px_rgba(96,165,250,0.6)]" : "text-slate-500 group-hover:text-blue-300"}`}>
                       {item.imgSrc ? (
-                        <img src={item.imgSrc} alt={item.name} className="w-7 h-7 object-contain drop-shadow" />
+                        <img src={item.imgSrc} alt={item.name} decoding="async" className="w-7 h-7 object-contain drop-shadow" />
                       ) : (
                         <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
                       )}
                     </div>
-                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.05] to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-[800ms]"></div>
                   </div>
 
-                  <div className={`flex flex-col flex-1 min-w-0 transition-all duration-[600ms] overflow-hidden ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
-                    <span className={`font-bold text-[15px] tracking-tight overflow-hidden whitespace-nowrap font-['Prompt'] ${isActive ? 'text-purple-700 dark:text-purple-300 translate-x-1' : 'text-slate-700 dark:text-slate-300 group-hover:translate-x-1'} transition-all duration-[300ms]`}>
+                  <div className={`flex flex-col flex-1 min-w-0 overflow-hidden ${collapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
+                    <span className={`font-bold text-[15px] tracking-tight overflow-hidden whitespace-nowrap font-['Prompt'] ${isActive ? 'text-purple-700 dark:text-purple-300 translate-x-1' : 'text-slate-700 dark:text-slate-300 group-hover:translate-x-1'} transition-transform duration-150`}>
                       {item.name}
                     </span>
-                    {isActive && !isSidebarCollapsed && (
-                      <div className="h-[2px] w-6 bg-purple-500 rounded-full mt-0.5 animate-in slide-in-from-left-2 duration-[600ms]"></div>
+                    {isActive && !collapsed && (
+                      <div className="h-[2px] w-6 bg-purple-500 rounded-full mt-0.5"></div>
                     )}
                   </div>
                   {item.locked && (
-                    <span className={`text-amber-500 shrink-0 transition-all duration-[300ms] ${isSidebarCollapsed ? 'absolute -top-1 -right-1 text-[12px] bg-white rounded-full w-5 h-5 flex items-center justify-center border border-purple-200 z-20' : 'text-[16px]'}`}>🔒</span>
+                    <span className={`text-amber-500 shrink-0 ${collapsed ? 'absolute -top-1 -right-1 text-[12px] bg-white rounded-full w-5 h-5 flex items-center justify-center border border-purple-200 z-20' : 'text-[16px]'}`}>🔒</span>
                   )}
                 </>
               );
+              const navLinkClass = `flex items-center ${collapsed ? 'justify-center p-2 mb-2' : 'gap-4 px-4 py-[0.8rem]'} rounded-[1.25rem] transition-colors duration-150 group relative no-underline touch-manipulation active:scale-[0.98] ${
+                isActive 
+                  ? "text-purple-600 dark:text-purple-300 bg-purple-500/10 dark:bg-purple-500/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]" 
+                  : "text-slate-600 dark:text-slate-400 hover:text-purple-900 dark:hover:text-purple-200 hover:bg-purple-500/5 dark:hover:bg-purple-500/10"
+              }`;
               if (item.locked) {
                 return (
                   <a
                     key={item.path}
                     href="#"
                     onClick={handleAdminNavClick}
-                    className={`flex items-center ${isSidebarCollapsed ? 'justify-center p-2 mb-2' : 'gap-4 px-4 py-[0.85rem]'} rounded-[1.25rem] transition-all duration-[600ms] group relative ease-[cubic-bezier(0.2,0.8,0.2,1)] no-underline ${
-                      isActive 
-                        ? "text-purple-600 dark:text-purple-300 bg-purple-500/10 dark:bg-purple-500/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]" 
-                        : "text-slate-600 dark:text-slate-400 hover:text-purple-900 dark:hover:text-purple-200 hover:bg-purple-500/5 dark:hover:bg-purple-500/10"
-                    }`}
+                    className={navLinkClass}
                   >
                     {linkContent}
                   </a>
@@ -515,11 +571,7 @@ export default function Layout({ children }) {
                   key={item.path}
                   to={item.path}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className={`flex items-center ${isSidebarCollapsed ? 'justify-center p-2 mb-2' : 'gap-4 px-4 py-[0.85rem]'} rounded-[1.25rem] transition-all duration-[600ms] group relative ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-                    isActive 
-                      ? "text-purple-600 dark:text-purple-300 bg-purple-500/10 dark:bg-purple-500/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]" 
-                      : "text-slate-600 dark:text-slate-400 hover:text-purple-900 dark:hover:text-purple-200 hover:bg-purple-500/5 dark:hover:bg-purple-500/10"
-                  }`}
+                  className={navLinkClass}
                 >
                   {linkContent}
                 </Link>
@@ -531,31 +583,33 @@ export default function Layout({ children }) {
 
         {/* Partner Details Card (Dark Purple) + Switcher in Sidebar (above Sign Out) */}
         {!isAdmin_2 && currentUser && partnerCompany && (
-          <div className={`mt-auto pt-3 pb-4 ${isSidebarCollapsed ? 'flex flex-col items-center gap-2.5' : 'px-1 w-full space-y-3'}`}>
-            {!isSidebarCollapsed && renderPartnerDetailsCard()}
+          <div className={`mt-auto pt-3 pb-4 ${collapsed ? 'flex flex-col items-center gap-2.5' : 'px-1 w-full space-y-3'}`}>
+            {!collapsed && renderPartnerDetailsCard()}
           </div>
         )}
 
         {/* Elite Footer Section */}
-        <div className={`${!isAdmin_2 && currentUser && partnerCompany ? '' : 'mt-auto '}pt-6 border-t border-purple-200/50 dark:border-slate-700/50 space-y-5`}>
+        <div className={`${!isAdmin_2 && currentUser && partnerCompany ? '' : 'mt-auto '}pt-4 border-t border-purple-200/50 dark:border-slate-700/50 space-y-4`}>
           {currentUser && (
-            <div className={`flex flex-col ${isSidebarCollapsed ? 'space-y-4 items-center' : 'space-y-5'}`}>
+            <div className={`flex flex-col ${collapsed ? 'space-y-4 items-center' : 'space-y-4'}`}>
               {isAdmin_2 && (
-                <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-4 px-2'} group/avatar transition-all duration-[600ms]`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center px-0' : 'gap-4 px-2'} group/avatar`}>
                   <div className="relative shrink-0">
                     {/* Luxury Avatar Ring */}
-                    <div className={`absolute -inset-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full blur-[8px] transition duration-[1000ms] opacity-25 group-hover/avatar:opacity-60`}></div>
-                    <div className={`relative rounded-full bg-[#0a0f1d] flex items-center justify-center border border-white/10 shadow-3xl transition-all duration-[600ms] overflow-hidden w-11 h-11 group-hover/avatar:scale-105`}>
+                    {!isMobileDrawer && (
+                      <div className="absolute -inset-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full blur-[8px] opacity-25 group-hover/avatar:opacity-60"></div>
+                    )}
+                    <div className="relative rounded-full bg-[#0a0f1d] flex items-center justify-center border border-white/10 shadow-md overflow-hidden w-11 h-11">
                       <div className="absolute inset-0 bg-black"></div>
                       {/* Sidebar (ล่างซ้าย) */}  
-                      <img src="/cat-3.png" alt="Profile" className="w-full h-full object-cover relative z-10" />
+                      <img src={catAvatarImg} alt="Profile" decoding="async" className="w-full h-full object-cover relative z-10" />
                     </div>
                   </div>
-                  <div className={`flex-1 min-w-0 transition-all duration-[600ms] overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
+                  <div className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap ${collapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
                     <p className="text-[12px] font-black text-indigo-800 dark:text-indigo-400 uppercase tracking-[0.2em] leading-none mb-1.5 whitespace-nowrap">ยินดีต้อนรับ</p>
                     <p
                       title={displayUserName}
-                      className="text-[14px] font-bold text-emerald-600 dark:text-emerald-400 truncate tracking-tight group-hover/avatar:text-purple-900 dark:group-hover/avatar:text-purple-300 transition-colors duration-[300ms]"
+                      className="text-[14px] font-bold text-emerald-600 dark:text-emerald-400 truncate tracking-tight"
                     >
                       {displayUserName}
                     </p>
@@ -565,11 +619,15 @@ export default function Layout({ children }) {
               
               <div className="px-1 w-full">
                 <button
-                  onClick={handleLogout}
-                  className={`w-full flex items-center justify-center ${isSidebarCollapsed ? 'p-3 gap-0' : 'gap-3.5 py-3.5 px-4'} rounded-[1.2rem] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 transition-all duration-[600ms] font-black text-[13px] border border-rose-200 dark:border-rose-500/20 hover:border-rose-300 group/logout ease-[cubic-bezier(0.2,0.8,0.2,1)]`}
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  className={`w-full flex items-center justify-center ${collapsed ? 'p-3 gap-0' : 'gap-3.5 py-3.5 px-4'} rounded-[1.2rem] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 active:scale-[0.98] transition-colors duration-150 font-black text-[13px] border border-rose-200 dark:border-rose-500/20 hover:border-rose-300 cursor-pointer touch-manipulation group/logout`}
                 >
-                  <LogOut size={18} className="shrink-0 transition-transform duration-[500ms] group-hover/logout:rotate-[-8deg] group-hover/logout:scale-110" />
-                  <span className={`transition-all duration-[600ms] font-['Prompt'] tracking-widest overflow-hidden whitespace-nowrap ${isSidebarCollapsed ? 'w-0 opacity-0' : 'w-[110px] opacity-100'}`}>SIGN OUT</span>
+                  <LogOut size={18} className="shrink-0" />
+                  <span className={`font-['Prompt'] tracking-widest overflow-hidden whitespace-nowrap ${collapsed ? 'w-0 opacity-0' : 'w-[110px] opacity-100'}`}>SIGN OUT</span>
                 </button>
               </div>
             </div>
@@ -577,72 +635,110 @@ export default function Layout({ children }) {
         </div>
       </div>
     </div>
-  );
+    );
+  };
+
+  const mobileDrawerPortal =
+    !isDesktop && typeof document !== "undefined"
+      ? createPortal(
+          isAdmin_2 ? (
+            <div
+              id="mobile-nav-drawer"
+              aria-hidden={!isMobileMenuOpen}
+              className={`fixed inset-0 z-[1500] flex font-['Prompt'] transition-[visibility] duration-200 ${
+                isMobileMenuOpen ? "visible pointer-events-auto" : "invisible pointer-events-none"
+              }`}
+            >
+              {/* Lightweight GPU Backdrop (no heavy backdrop-blur stall on mobile) */}
+              <div
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`fixed inset-0 bg-slate-950/60 dark:bg-black/75 transition-opacity duration-200 ease-out touch-manipulation ${
+                  isMobileMenuOpen ? "opacity-100" : "opacity-0"
+                }`}
+              />
+              {/* Pre-mounted GPU-composited Slide Drawer */}
+              <div
+                className="relative z-10 w-[290px] max-w-[84vw] h-full shadow-[20px_0_50px_rgba(0,0,0,0.45)] will-change-transform transition-transform duration-200 ease-out"
+                style={{
+                  transform: isMobileMenuOpen ? "translate3d(0, 0, 0)" : "translate3d(-105%, 0, 0)",
+                }}
+              >
+                {renderSidebarContent(true)}
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="absolute top-3.5 right-3 z-[70] min-w-[40px] min-h-[40px] inline-flex items-center justify-center bg-slate-900/90 dark:bg-slate-800 rounded-xl text-white border border-white/15 shadow-md active:scale-95 transition-transform duration-100 cursor-pointer touch-manipulation select-none"
+                  style={{ WebkitTapHighlightColor: "transparent" }}
+                  aria-label="ปิดเมนู"
+                >
+                  <X size={19} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div
+              id="mobile-nav-drawer"
+              aria-hidden={!isMobileMenuOpen}
+              className={`fixed inset-0 z-[1500] font-['Prompt'] transition-[visibility] duration-150 ${
+                isMobileMenuOpen ? "visible pointer-events-auto" : "invisible pointer-events-none"
+              }`}
+            >
+              <div
+                className={`fixed inset-0 bg-slate-950/45 dark:bg-black/65 transition-opacity duration-150 ease-out touch-manipulation ${
+                  isMobileMenuOpen ? "opacity-100" : "opacity-0"
+                }`}
+                onClick={() => setIsMobileMenuOpen(false)}
+              />
+              <div
+                className={`fixed top-[76px] sm:top-[82px] right-2.5 sm:right-6 z-[1510] w-[min(320px,calc(100vw-20px))] rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-slate-700/80 shadow-[0_24px_55px_-12px_rgba(15,23,42,0.45)] p-4 space-y-4 will-change-transform transition-all duration-150 ease-out ${
+                  isMobileMenuOpen ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 -translate-y-2"
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {currentUser && partnerCompany && renderPartnerDetailsCard()}
+                {currentUser && (
+                  <div className={partnerCompany ? "pt-4 border-t border-purple-200/60 dark:border-slate-700/60" : ""}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        handleLogout();
+                      }}
+                      className="w-full flex items-center justify-center gap-3.5 py-3.5 px-4 rounded-[1.2rem] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 active:scale-[0.98] transition-colors duration-150 font-black text-[13px] border border-rose-200 dark:border-rose-500/20 hover:border-rose-300 cursor-pointer touch-manipulation group/logout"
+                    >
+                      <LogOut size={18} className="shrink-0" />
+                      <span className="font-['Prompt'] tracking-widest">SIGN OUT</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ),
+          document.body
+        )
+      : null;
 
   return (
     <div className="h-screen h-[100dvh] bg-[#fcfcfd] dark:bg-[#060a12] flex overflow-hidden font-['Prompt'] transition-colors duration-500">
-      <aside className={`hidden lg:block h-full shrink-0 ${isSidebarCollapsed ? 'w-[80px]' : 'w-[320px]'} transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] relative z-50`}>
-        {SidebarContent()}
-      </aside>
-
-      {/* Mobile Menu Overlay: Instant Partner Card + Sign Out for Users, Full Sidebar Drawer for Admin */}
-      {isMobileMenuOpen && (
-        isAdmin_2 ? (
-          <div className="fixed inset-0 z-[1500] flex lg:hidden">
-            <div className="fixed inset-0 bg-slate-900/65 dark:bg-black/75 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
-            <div className="relative w-[290px] max-w-[84vw] h-full shadow-[20px_0_50px_rgba(0,0,0,0.5)] dark:shadow-[30px_0_70px_rgba(0,0,0,0.8)] animate-in slide-in-from-left duration-300 transition-all ease-[cubic-bezier(0.2,0.8,0.2,1)]">
-              {SidebarContent()}
-              <button 
-                type="button"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="absolute top-3.5 right-3 z-[70] p-2 bg-slate-900/90 dark:bg-slate-800 rounded-xl text-white border border-white/15 shadow-md cursor-pointer"
-                aria-label="ปิดเมนู"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="fixed inset-0 z-[1500] lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/45 dark:bg-black/65 backdrop-blur-[2px]"
-              onClick={() => setIsMobileMenuOpen(false)}
-            />
-            <div
-              className="fixed top-[76px] sm:top-[82px] right-2.5 sm:right-6 z-[1510] w-[min(320px,calc(100vw-20px))] rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-slate-700/80 shadow-[0_24px_55px_-12px_rgba(15,23,42,0.45)] p-4 space-y-4 animate-in fade-in zoom-in-95 duration-150"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {currentUser && partnerCompany && renderPartnerDetailsCard()}
-              {currentUser && (
-                <div className={partnerCompany ? 'pt-4 border-t border-purple-200/60 dark:border-slate-700/60' : ''}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileMenuOpen(false);
-                      handleLogout();
-                    }}
-                    className="w-full flex items-center justify-center gap-3.5 py-3.5 px-4 rounded-[1.2rem] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 transition-all duration-200 font-black text-[13px] border border-rose-200 dark:border-rose-500/20 hover:border-rose-300 cursor-pointer group/logout"
-                  >
-                    <LogOut size={18} className="shrink-0 transition-transform duration-300 group-hover/logout:rotate-[-8deg] group-hover/logout:scale-110" />
-                    <span className="font-['Prompt'] tracking-widest">SIGN OUT</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )
+      {isDesktop && (
+        <aside className={`h-full shrink-0 ${isSidebarCollapsed ? 'w-[80px]' : 'w-[320px]'} transition-all duration-[600ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] relative z-50`}>
+          {renderSidebarContent(false)}
+        </aside>
       )}
 
-      {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-w-0 h-full overflow-y-auto main-scrollbar scroll-smooth transition-colors duration-500 relative ${
+      {/* Pre-mounted Portal Mobile Drawer / Partner Quick Menu */}
+      {mobileDrawerPortal}
+
+      {/* Main Column: Fixed Header OUTSIDE Scrollable Main so mobile taps NEVER miss or lag */}
+      <div className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden transition-colors duration-500 relative ${
         isAdmin_2
           ? 'bg-slate-50 dark:bg-[#0a0f1d]'
           : 'bg-gradient-to-br from-[#e7eff9] via-[#f4f7fb] to-[#e4f1ec] dark:from-[#060b16] dark:via-[#0b162a] dark:to-[#071816]'
       }`}>
         
-        {/* Desktop Quick Header (Admin Only - Hidden for User role per design) */}
-        {isAdmin_2 ? (
-        <div className="hidden lg:flex h-20 items-center justify-between pl-8 pr-6 sticky top-0 z-40 bg-slate-200/90 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_20px_-10px_rgba(0,0,0,0.3)]">
+        {/* Desktop Quick Header (Mounted on desktop only) */}
+        {isDesktop && (isAdmin_2 ? (
+        <div className="flex shrink-0 h-20 items-center justify-between pl-8 pr-6 relative z-40 bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_20px_-10px_rgba(0,0,0,0.3)]">
           
           {/* Left Branding */}
           <div className="flex items-center">
@@ -707,6 +803,7 @@ export default function Layout({ children }) {
                 <div className="w-[1px] h-8 bg-slate-200 dark:bg-slate-700 opacity-60 mx-1"></div>
                 
                 <button
+                  type="button"
                   onClick={handleLogout}
                   className="p-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 hover:border-rose-300 transition-all flex items-center justify-center group/logout"
                   title="ออกจากระบบ"
@@ -720,12 +817,14 @@ export default function Layout({ children }) {
           </div>
         </div>
         ) : (
-          <div className="hidden lg:flex w-full max-w-[1720px] mx-auto px-6 xl:px-10 pt-4 pb-1 items-center justify-end gap-2.5 shrink-0">
+          <div className="flex shrink-0 w-full max-w-[1720px] mx-auto px-6 xl:px-10 pt-4 pb-1 items-center justify-end gap-2.5">
             <ThemeToggle />
           </div>
-        )}
-        {/* Mobile Header */}
-        <header className={`lg:hidden bg-slate-200/90 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-300 dark:border-slate-800 px-2.5 sm:px-6 sticky top-0 z-40 transition-colors duration-500 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] ${isAdmin_2 ? 'min-h-14 py-1.5 sm:h-16 sm:py-0 flex items-center justify-between gap-2' : 'py-2 flex flex-col gap-1'}`}>
+        ))}
+
+        {/* Mobile Header (Mounted on mobile only, outside scroll container so taps are 100% instant) */}
+        {!isDesktop && (
+        <header className={`shrink-0 bg-slate-200/95 dark:bg-slate-950/95 border-b border-slate-300 dark:border-slate-800 px-3 sm:px-6 relative z-40 shadow-[0_4px_16px_-10px_rgba(0,0,0,0.12)] ${isAdmin_2 ? 'min-h-14 py-1.5 sm:h-16 sm:py-0 flex items-center justify-between gap-2' : 'py-2 flex flex-col gap-1'}`}>
           <div className={isAdmin_2 ? 'contents' : 'w-full flex items-center justify-between gap-2'}>
           <div className="flex flex-col min-w-0 flex-1">
             <img src="/cnkp-logo-horizontal.png" alt="Nakornping Hospital Logo" className={`h-[22px] sm:h-7 object-contain object-left drop-shadow-sm self-start ${isAdmin_2 ? 'mb-0.5' : ''}`} />
@@ -740,7 +839,7 @@ export default function Layout({ children }) {
                   </svg>
                 </div>
                 <div className="flex items-center gap-2 mt-1">
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 shadow-sm transition-all active:scale-95">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 shadow-sm">
                     <Eye size={10} className="text-blue-500" />
                     <span className="text-[9px] font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">1.2K</span>
                   </div>
@@ -752,9 +851,9 @@ export default function Layout({ children }) {
               </>
             )}
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {currentUser && isAdmin_2 && (
-                <div className="flex flex-col items-end mr-1 max-w-[140px] sm:max-w-[200px]">
+                <div className="flex flex-col items-end mr-0.5 max-w-[125px] sm:max-w-[200px]">
                   <div className="flex items-center gap-1.5 mb-0.5">
                     <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse shadow-[0_0_5px_rgba(34,197,94,0.8)]"></div>
                     <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-none">ยินดีต้อนรับ</span>
@@ -767,15 +866,18 @@ export default function Layout({ children }) {
                   </span>
                 </div>
             )}
-            {isAdmin_2 && <HospitalDeviceNotifications />}
+            {isAdmin_2 && <HospitalDeviceNotifications enableToast />}
             <ThemeToggle />
             <button 
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-              className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              className="relative z-20 inline-flex items-center justify-center min-w-[44px] min-h-[44px] p-2.5 text-slate-800 dark:text-slate-100 bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 active:scale-95 active:bg-slate-200 dark:active:bg-slate-700 border border-slate-300/90 dark:border-slate-700 rounded-xl shadow-xs transition-transform duration-100 cursor-pointer touch-manipulation select-none shrink-0"
+              style={{ WebkitTapHighlightColor: 'transparent' }}
               aria-label={isMobileMenuOpen ? 'ปิดเมนู' : 'เปิดเมนู'}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
             >
-              {isMobileMenuOpen && !isAdmin_2 ? <X size={22} /> : <Menu size={22} />}
+              {isMobileMenuOpen ? <X size={22} strokeWidth={2.5} /> : <Menu size={22} strokeWidth={2.5} />}
             </button>
           </div>
           </div>
@@ -797,7 +899,14 @@ export default function Layout({ children }) {
             </div>
           )}
         </header>
+        )}
 
+        {/* Dedicated Scrollable Viewport (Isolated from Header so mobile scroll never blocks header taps) */}
+        <div
+          ref={mainScrollRef}
+          className="flex-1 min-h-0 flex flex-col overflow-y-auto main-scrollbar"
+          style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}
+        >
         <main className={`flex-grow p-2.5 sm:p-5 w-full min-w-0 overflow-x-clip max-w-[1720px] mx-auto transition-colors duration-500 ${!isAdmin_2 ? 'lg:px-10 lg:pb-10 lg:pt-2 flex items-start justify-center' : 'lg:p-10'}`}>
 
           <div className="w-full min-w-0">
@@ -815,11 +924,12 @@ export default function Layout({ children }) {
             <span>{isAdmin_2 ? 'Dashboard ห้องซ่อมบำรุงคอมพิวเตอร์' : 'MINISTRY OF PUBLIC HEALTH • NAKORNPING HOSPITAL'}</span>
           </div>
         </footer>
+        </div>
       </div>
 
       {/* -------------------- Password Lock Modal -------------------- */}
-      {showPasswordModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      {showPasswordModal && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[1650] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 font-['Prompt']">
           <div
             className="bg-white dark:bg-slate-800 rounded-3xl p-8 w-full max-w-sm shadow-2xl relative overflow-hidden"
             style={passwordShake ? { animation: 'shake 0.5s ease' } : {}}
@@ -853,14 +963,16 @@ export default function Layout({ children }) {
 
               <div className="flex gap-3 w-full mt-3">
                 <button
+                  type="button"
                   onClick={() => { setShowPasswordModal(false); setPasswordInput(''); setPasswordError(false); }}
-                  className="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-200 transition-colors font-['Prompt']"
+                  className="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-200 transition-colors font-['Prompt'] touch-manipulation"
                 >
                   ยกเลิก
                 </button>
                 <button
+                  type="button"
                   onClick={handlePasswordSubmit}
-                  className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold shadow-lg shadow-amber-500/30 transition-all active:scale-95 font-['Prompt']"
+                  className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold shadow-lg shadow-amber-500/30 transition-all active:scale-95 font-['Prompt'] touch-manipulation"
                 >
                   เข้าใช้งาน
                 </button>
@@ -877,14 +989,15 @@ export default function Layout({ children }) {
               }
             `}</style>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* ----------------------------------------------------------------- */}
 
       {/* -------------------- Auto Logout Warning Modal -------------------- */}
-      {showLogoutWarning && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-300 w-full h-[100vh]">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl p-8 max-w-sm w-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] transform animate-in zoom-in-95 duration-300 relative overflow-hidden flex flex-col items-center text-center">
+      {showLogoutWarning && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[1700] flex items-center justify-center bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm p-4 font-['Prompt'] w-full h-[100dvh]">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl p-8 max-w-sm w-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] relative overflow-hidden flex flex-col items-center text-center">
             {/* Glowing warning ring */}
             <div className="absolute inset-0 bg-gradient-to-t from-rose-500/10 to-transparent pointer-events-none"></div>
             
@@ -903,20 +1016,23 @@ export default function Layout({ children }) {
 
             <div className="flex gap-3 w-full relative z-10">
               <button
+                type="button"
                 onClick={performAutoLogout}
-                className="flex-1 py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors shadow-sm"
+                className="flex-1 py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors shadow-sm touch-manipulation"
                >
                  ออกระบบ
               </button>
               <button
+                type="button"
                 onClick={extendSession}
-                className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white font-bold shadow-lg shadow-blue-500/30 transition-transform active:scale-95"
+                className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white font-bold shadow-lg shadow-blue-500/30 transition-transform active:scale-95 touch-manipulation"
               >
                 ใช้งานต่อ
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* ----------------------------------------------------------------- */}
       {/* -------------------- Mandatory Partner Company Selector for User -------------------- */}

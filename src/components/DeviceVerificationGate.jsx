@@ -37,7 +37,7 @@ import {
 } from '../utils/deviceHelper';
 import { ref, get } from 'firebase/database';
 import { db } from '../firebase';
-import { PARTNER_COMPANIES } from '../data/partnerCompanies';
+import { usePartnerCompanies } from '../data/partnerCompanies';
 import { OFFICER_NAMES } from '../data/officerNames';
 
 /**
@@ -45,6 +45,7 @@ import { OFFICER_NAMES } from '../data/officerNames';
  */
 export function DeviceVerificationGate() {
   const { currentUser, isAdmin_2, partnerCompany, selectPartnerCompany, deviceInfo, trustCurrentDevice, deviceError, logout } = useAuth();
+  const partnerCompanies = usePartnerCompanies();
   const navigate = useNavigate();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
   const initialFormatted =
@@ -264,7 +265,7 @@ export function DeviceVerificationGate() {
 
     const activeCompany =
       partnerCompany ||
-      PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+      partnerCompanies.find((c) => c.id === selectedPartnerId) ||
       null;
     if (!isAdmin_2 && !activeCompany) {
       setLocalError('กรุณาเลือกบริษัทคู่ค้า ร.พ.นครพิงค์ *');
@@ -350,7 +351,7 @@ export function DeviceVerificationGate() {
             {(() => {
               const previewCompany =
                 partnerCompany ||
-                PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) ||
+                partnerCompanies.find((c) => c.id === selectedPartnerId) ||
                 null;
               return (
                 <div className="text-center text-[#0b3d5c] font-black text-[13px] pb-2 border-b border-sky-900/15">
@@ -491,7 +492,7 @@ export function DeviceVerificationGate() {
 
             {/* Mark 3: Required Nakornping Partner Company Selector (Compact Centered) */}
             {!isAdmin_2 && !partnerCompany && (() => {
-              const selectedComp = PARTNER_COMPANIES.find((c) => c.id === selectedPartnerId) || null;
+              const selectedComp = partnerCompanies.find((c) => c.id === selectedPartnerId) || null;
               return (
                 <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 rounded-xl bg-sky-50/90 border p-2 ${
                   localError && !selectedComp ? 'border-rose-500' : 'border-sky-600/25'
@@ -537,7 +538,7 @@ export function DeviceVerificationGate() {
                     }`}
                   >
                     <option value="">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
-                    {PARTNER_COMPANIES.map((comp) => (
+                    {partnerCompanies.map((comp) => (
                       <option key={comp.id} value={comp.id} className="bg-white text-[#0b2545]">
                         {comp.partnerId} • {comp.name}
                       </option>

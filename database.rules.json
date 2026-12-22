@@ -29,6 +29,11 @@
             ".write": "auth != null",
             ".indexOn": ["timestamp", "accessDate", "partnerId", "deviceId", "macAddress", "userName"]
         },
+        "hospital_partner_companies": {
+            ".read": true,
+            ".write": "auth != null",
+            ".indexOn": ["partnerId", "timestamp", "createdAt"]
+        },
         "users_status": {
             ".read": true,
             ".write": true
