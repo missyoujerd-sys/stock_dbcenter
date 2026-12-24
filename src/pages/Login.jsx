@@ -1143,7 +1143,7 @@ export default function Login() {
                         background: 'rgba(255,255,255,0.78)',
                         backdropFilter: 'blur(4px)',
                         WebkitBackdropFilter: 'blur(4px)',
-                        border: '1.5px solid rgba(14,116,144,0.25)',
+                        border: '2px solid #f97316',
                         boxShadow: '0 10px 28px -8px rgba(15,23,42,0.16)',
                         borderRadius: '16px',
                         padding: '13px 14px',
@@ -1285,8 +1285,8 @@ export default function Login() {
                                     borderRadius: '9px',
                                     background: operatorBlock.blocked ? 'rgba(254,226,226,0.8)' : '#ffffff',
                                     border: operatorBlock.blocked || (confirmError && !validateThaiFullNameSingle(fullNameInput).valid)
-                                        ? '1.5px solid #e11d48'
-                                        : '1.5px solid rgba(14,116,144,0.4)',
+                                        ? '2px solid #e11d48'
+                                        : '2px solid #f97316',
                                     color: '#0b2545',
                                     fontSize: 'clamp(13px, 3.3vw, 14px)',
                                     lineHeight: 1.35,
@@ -1410,8 +1410,8 @@ export default function Login() {
                                             borderRadius: '9px',
                                             background: '#ffffff',
                                             border: confirmError && !selectedComp
-                                                ? '1.5px solid #e11d48'
-                                                : '1.5px solid rgba(14,116,144,0.4)',
+                                                ? '2px solid #e11d48'
+                                                : '2px solid #f97316',
                                             color: selectedPartnerId ? '#0b2545' : '#64748b',
                                             fontSize: 'clamp(13px, 3.3vw, 14px)',
                                             fontWeight: 700,
@@ -1632,26 +1632,6 @@ export default function Login() {
                             โรงพยาบาลนครพิงค์
                         </span>
                     </div>
-
-                    {signoutNotice && (
-                        <div
-                            role="alert"
-                            style={{
-                                width: '100%',
-                                padding: '8px 12px',
-                                borderRadius: '12px',
-                                background: 'rgba(255, 247, 237, 0.96)',
-                                border: '2px solid #f97316',
-                                color: '#c2410c',
-                                fontSize: '0.78rem',
-                                fontWeight: 800,
-                                textAlign: 'center',
-                                boxShadow: '0 4px 12px rgba(249, 115, 22, 0.25)',
-                            }}
-                        >
-                            {signoutNotice}
-                        </div>
-                    )}
 
                     {/* Large Crystal QR Code Frame */}
                     <div style={{

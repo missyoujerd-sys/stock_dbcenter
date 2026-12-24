@@ -354,7 +354,7 @@ export function DeviceVerificationGate() {
           </div>
 
           {/* Device Spec + Operator Info Card */}
-          <div className="rounded-2xl bg-white/80 backdrop-blur-xs border border-sky-900/20 shadow-md p-3.5 space-y-2.5 text-xs text-left">
+          <div className="rounded-2xl bg-white/80 backdrop-blur-xs border-2 border-orange-500 shadow-md p-3.5 space-y-2.5 text-xs text-left">
             {(() => {
               const previewCompany =
                 partnerCompany ||
@@ -491,12 +491,12 @@ export function DeviceVerificationGate() {
                   }}
                   placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
                   autoComplete="name"
-                  className={`w-full px-2.5 py-2 rounded-lg border text-[#0b2545] text-[13.5px] sm:text-sm leading-snug font-bold text-center placeholder:text-slate-400 outline-none disabled:cursor-not-allowed ${
+                  className={`w-full px-2.5 py-2 rounded-lg border-2 text-[#0b2545] text-[13.5px] sm:text-sm leading-snug font-bold text-center placeholder:text-slate-400 outline-none disabled:cursor-not-allowed ${
                     operatorBlock.blocked
                       ? 'bg-rose-50 border-rose-400 opacity-70'
                       : localError && !validateThaiFullNameSingle(fullNameInput).valid
                       ? 'bg-white border-rose-500'
-                      : 'bg-white border-sky-700/35 focus:border-sky-700'
+                      : 'bg-white border-orange-500 focus:border-orange-600'
                   }`}
                 />
                 {operatorBlock.blocked && (
@@ -552,12 +552,12 @@ export function DeviceVerificationGate() {
                       if (localError) setLocalError('');
                     }}
                     style={{ textAlignLast: 'center' }}
-                    className={`w-full px-2.5 py-2 rounded-lg bg-white border text-[13.5px] sm:text-sm font-bold text-center outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    className={`w-full px-2.5 py-2 rounded-lg bg-white border-2 text-[13.5px] sm:text-sm font-bold text-center outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
                         ? 'border-rose-500 text-rose-700'
                         : selectedPartnerId
-                        ? 'border-sky-700/40 text-[#0b2545]'
-                        : 'border-sky-700/35 text-slate-500'
+                        ? 'border-orange-500 text-[#0b2545]'
+                        : 'border-orange-500 text-slate-500'
                     }`}
                   >
                     <option value="">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
