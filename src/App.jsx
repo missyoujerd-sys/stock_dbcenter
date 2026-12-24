@@ -95,7 +95,8 @@ function App() {
           {/* Persistent Layout Route: keeps header, mobile drawer & subscriptions alive across all menu switches */}
           <Route element={<AuthenticatedLayoutRoute />}>
             <Route path="/repair/view/:id" element={<RepairView />} />
-            <Route path="/job-search" element={<JobSearch />} />
+            <Route path="/ฝั่งบริการบริษัทคู่ค้า" element={<JobSearch />} />
+            <Route path="/job-search" element={<Navigate to="/ฝั่งบริการบริษัทคู่ค้า" replace />} />
             <Route element={<RequireAdminRoute />}>
               <Route path="/" element={<Dashboard />} />
               <Route

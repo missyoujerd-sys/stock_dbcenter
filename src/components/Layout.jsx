@@ -244,7 +244,7 @@ export default function Layout({ children }) {
         { name: "แจ้งซ่อมบริษัท", path: "/repair/entry", icon: Wrench, imgSrc: "/แจ้งซ่อม.png" },
         { name: "แจ้งซ่อมภายใน", path: "/internal-repair", icon: PenTool, imgSrc: "/แจ้งซ่อม.png" },
         { name: "งานซ่อมทั้งหมด", path: "/repair/dashboard", icon: ClipboardList, imgSrc: "/รายงานสรุปแจ้งซ่อม.png" },
-        { name: "ค้นหา Jop", path: "/job-search", icon: ScanBarcode },
+        { name: "ค้นหา Jop", path: "/ฝั่งบริการบริษัทคู่ค้า", icon: ScanBarcode },
         { name: "QR Login (User)", path: "/qr-login", icon: QrCode },
       ]
     : [];
