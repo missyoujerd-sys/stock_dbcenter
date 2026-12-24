@@ -3,7 +3,7 @@ import { Form, Button, Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
 import { ref, get, onValue, set, update } from 'firebase/database';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
 import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User, X } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -154,6 +154,15 @@ export default function Login() {
         success: false
     });
     const [fullNameInput, setFullNameInput] = useState('');
+    const location = useLocation();
+    const [signoutNotice, setSignoutNotice] = useState(() => {
+        if (location.state?.signoutNotice) return location.state.signoutNotice;
+        try {
+            return sessionStorage.getItem('nkp_signout_notice') || '';
+        } catch {
+            return '';
+        }
+    });
     const [selectedPartnerId, setSelectedPartnerId] = useState('');
     const [computerNameInput, setComputerNameInput] = useState('');
     const [mobileBrandInput, setMobileBrandInput] = useState('');
@@ -170,6 +179,25 @@ export default function Login() {
     const qrGateSessionRef = useRef(0);
     const qrGateInitPromiseRef = useRef(null);
     const qrGateReadyDeviceRef = useRef(null);
+
+    // Clear cached name & sync sign-out notice when redirected from Sign Out
+    useEffect(() => {
+        let notice = location.state?.signoutNotice || '';
+        if (!notice) {
+            try {
+                notice = sessionStorage.getItem('nkp_signout_notice') || '';
+            } catch {
+                notice = '';
+            }
+        }
+        if (notice) {
+            setSignoutNotice(notice);
+            setFullNameInput('');
+            if (prewarmedDeviceRef.current) {
+                prewarmedDeviceRef.current = { ...prewarmedDeviceRef.current, userName: '' };
+            }
+        }
+    }, [location.state]);
 
     // Pre-warm accurate device info in background on /login mount so clicking QR opens Image 2 instantly
     useEffect(() => {
@@ -577,8 +605,16 @@ export default function Login() {
                 ? getAutoFallbackComputerName(instantDevice?.deviceId)
                 : '');
 
+        let hasSignoutNotice = Boolean(signoutNotice);
+        if (!hasSignoutNotice) {
+            try {
+                hasSignoutNotice = Boolean(sessionStorage.getItem('nkp_signout_notice'));
+            } catch {
+                hasSignoutNotice = false;
+            }
+        }
         const existingFormatted =
-            instantDevice?.userName && validateThaiOperatorName(instantDevice.userName).valid
+            !hasSignoutNotice && instantDevice?.userName && validateThaiOperatorName(instantDevice.userName).valid
                 ? autoFormatThaiFullName(instantDevice.userName)
                 : '';
 
@@ -1159,8 +1195,25 @@ export default function Login() {
                             padding: '8px 10px',
                             borderRadius: '12px',
                             background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
-                            border: operatorBlock.blocked ? '1.5px solid #f43f5e' : '1.5px solid rgba(2,132,199,0.32)',
+                            border: operatorBlock.blocked ? '2px solid #f43f5e' : '2px solid #f97316',
                         }}>
+                            {signoutNotice && (
+                                <div
+                                    role="alert"
+                                    style={{
+                                        padding: '5px 8px',
+                                        borderRadius: '8px',
+                                        background: '#fff7ed',
+                                        border: '1px solid #fb923c',
+                                        color: '#c2410c',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 800,
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    {signoutNotice}
+                                </div>
+                            )}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                 <label
                                     htmlFor="nkp-login-full-name"
@@ -1208,6 +1261,14 @@ export default function Login() {
                                     const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
                                     setFullNameInput(nextVal);
                                     if (confirmError) setConfirmError('');
+                                    if (signoutNotice) {
+                                        setSignoutNotice('');
+                                        try {
+                                            sessionStorage.removeItem('nkp_signout_notice');
+                                        } catch {
+                                            // Ignore storage restriction
+                                        }
+                                    }
                                 }}
                                 onBlur={() => {
                                     if (!fullNameInput.trim()) return;
@@ -1282,8 +1343,8 @@ export default function Login() {
                                     borderRadius: '12px',
                                     background: 'rgba(240,249,255,0.88)',
                                     border: confirmError && !selectedComp
-                                        ? '1.5px solid #e11d48'
-                                        : '1.5px solid rgba(2,132,199,0.32)',
+                                        ? '2px solid #e11d48'
+                                        : '2px solid #f97316',
                                 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
                                         <label
@@ -1571,6 +1632,26 @@ export default function Login() {
                             โรงพยาบาลนครพิงค์
                         </span>
                     </div>
+
+                    {signoutNotice && (
+                        <div
+                            role="alert"
+                            style={{
+                                width: '100%',
+                                padding: '8px 12px',
+                                borderRadius: '12px',
+                                background: 'rgba(255, 247, 237, 0.96)',
+                                border: '2px solid #f97316',
+                                color: '#c2410c',
+                                fontSize: '0.78rem',
+                                fontWeight: 800,
+                                textAlign: 'center',
+                                boxShadow: '0 4px 12px rgba(249, 115, 22, 0.25)',
+                            }}
+                        >
+                            {signoutNotice}
+                        </div>
+                    )}
 
                     {/* Large Crystal QR Code Frame */}
                     <div style={{

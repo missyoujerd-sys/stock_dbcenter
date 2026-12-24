@@ -149,9 +149,15 @@ export default function Layout({ children }) {
 
 
   async function handleLogout() {
+    const signoutMsg = "กรุณากรอกชื่อ-สกุลเมื่อใช้งานใหม่อีกครั้ง";
     try {
+      try {
+        sessionStorage.setItem("nkp_signout_notice", signoutMsg);
+      } catch {
+        // Ignore storage restriction
+      }
       await logout();
-      navigate("/login");
+      navigate("/login", { state: { signoutNotice: signoutMsg } });
     } catch {
       console.error("Failed to log out");
     }
