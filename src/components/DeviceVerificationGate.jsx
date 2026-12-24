@@ -361,12 +361,19 @@ export function DeviceVerificationGate() {
                 partnerCompanies.find((c) => c.id === selectedPartnerId) ||
                 null;
               return (
-                <div className="text-center text-[#0b3d5c] font-black text-[13px] pb-2 border-b border-sky-900/15">
+                <div className="text-center text-[#0b3d5c] font-black text-[13px] pb-0.5">
                   {previewCompany?.name
                     ? `${previewCompany.partnerId ? `${previewCompany.partnerId} • ` : ''}${previewCompany.name}`
                     : isAdmin_2
                     ? 'กรุณาเลือกชื่อเจ้าหน้าที่ผู้เข้าใช้งาน'
                     : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
+                  <div
+                    aria-hidden="true"
+                    className="h-[3px] mt-2 rounded-full shadow-[0_1px_4px_rgba(168,85,247,0.28)]"
+                    style={{
+                      background: 'linear-gradient(90deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7)',
+                    }}
+                  />
                 </div>
               );
             })()}
@@ -491,12 +498,12 @@ export function DeviceVerificationGate() {
                   }}
                   placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
                   autoComplete="name"
-                  className={`w-full px-2.5 py-2 rounded-lg border-2 text-[#0b2545] text-[13.5px] sm:text-sm leading-snug font-bold text-center placeholder:text-slate-400 outline-none disabled:cursor-not-allowed ${
+                  className={`w-full px-2.5 py-2 rounded-lg border-2 text-[13.5px] sm:text-sm leading-snug font-bold text-center outline-none disabled:cursor-not-allowed ${
                     operatorBlock.blocked
-                      ? 'bg-rose-50 border-rose-400 opacity-70'
+                      ? 'bg-rose-50 border-rose-400 text-rose-900 placeholder:text-rose-400 opacity-70'
                       : localError && !validateThaiFullNameSingle(fullNameInput).valid
-                      ? 'bg-white border-rose-500'
-                      : 'bg-white border-orange-500 focus:border-orange-600'
+                      ? 'bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-rose-500 text-white placeholder:text-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)]'
+                      : 'bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-orange-500 focus:border-orange-400 text-white placeholder:text-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)]'
                   }`}
                 />
                 {operatorBlock.blocked && (
@@ -551,18 +558,16 @@ export function DeviceVerificationGate() {
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
-                    style={{ textAlignLast: 'center' }}
-                    className={`w-full px-2.5 py-2 rounded-lg bg-white border-2 text-[13.5px] sm:text-sm font-bold text-center outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    style={{ textAlignLast: 'center', colorScheme: 'dark' }}
+                    className={`w-full px-2.5 py-2 rounded-lg bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-2 text-[13.5px] sm:text-sm font-bold text-center text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)] outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
-                        ? 'border-rose-500 text-rose-700'
-                        : selectedPartnerId
-                        ? 'border-orange-500 text-[#0b2545]'
-                        : 'border-orange-500 text-slate-500'
+                        ? 'border-rose-500'
+                        : 'border-orange-500'
                     }`}
                   >
-                    <option value="">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
+                    <option value="" className="bg-[#3b0764] text-purple-200">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
                     {partnerCompanies.map((comp) => (
-                      <option key={comp.id} value={comp.id} className="bg-white text-[#0b2545]">
+                      <option key={comp.id} value={comp.id} className="bg-[#3b0764] text-white">
                         {comp.partnerId} • {comp.name}
                       </option>
                     ))}

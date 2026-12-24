@@ -180,6 +180,14 @@ export default function Login() {
     const qrGateInitPromiseRef = useRef(null);
     const qrGateReadyDeviceRef = useRef(null);
 
+    useEffect(() => {
+        const prevTitle = document.title;
+        document.title = 'ฝั่งบริการบริษัทคู่ค้า ร.พ.';
+        return () => {
+            document.title = prevTitle;
+        };
+    }, []);
+
     // Clear cached name & sync sign-out notice when redirected from Sign Out
     useEffect(() => {
         let notice = location.state?.signoutNotice || '';
@@ -1166,12 +1174,21 @@ export default function Login() {
                                     color: '#0b3d5c',
                                     fontWeight: 900,
                                     fontSize: '0.84rem',
-                                    paddingBottom: '8px',
-                                    borderBottom: '1.5px solid rgba(14,116,144,0.18)',
+                                    paddingBottom: '2px',
                                 }}>
                                     {activePreviewCompany
                                         ? `${activePreviewCompany.partnerId} • ${activePreviewCompany.name}`
                                         : 'กรุณายืนยันชื่อผู้ใช้งานและเลือกบริษัทคู่ค้า'}
+                                    <div
+                                        aria-hidden="true"
+                                        style={{
+                                            height: '3px',
+                                            marginTop: '8px',
+                                            borderRadius: '999px',
+                                            background: 'linear-gradient(90deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7)',
+                                            boxShadow: '0 1px 4px rgba(168,85,247,0.28)',
+                                        }}
+                                    />
                                 </div>
                             );
                         })()}
@@ -1279,15 +1296,21 @@ export default function Login() {
                                 }}
                                 placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
                                 autoComplete="name"
+                                className="placeholder:text-white/85"
                                 style={{
                                     width: '100%',
-                                    padding: '7px 10px',
+                                    padding: '8px 10px',
                                     borderRadius: '9px',
-                                    background: operatorBlock.blocked ? 'rgba(254,226,226,0.8)' : '#ffffff',
+                                    background: operatorBlock.blocked
+                                        ? 'rgba(254,226,226,0.85)'
+                                        : 'linear-gradient(135deg, #4c1d95 0%, #6d28d9 52%, #5b21b6 100%)',
                                     border: operatorBlock.blocked || (confirmError && !validateThaiFullNameSingle(fullNameInput).valid)
                                         ? '2px solid #e11d48'
                                         : '2px solid #f97316',
-                                    color: '#0b2545',
+                                    boxShadow: operatorBlock.blocked
+                                        ? 'none'
+                                        : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(91,33,182,0.28)',
+                                    color: operatorBlock.blocked ? '#881337' : '#ffffff',
                                     fontSize: 'clamp(13px, 3.3vw, 14px)',
                                     lineHeight: 1.35,
                                     fontWeight: 700,
@@ -1406,13 +1429,15 @@ export default function Login() {
                                         }}
                                         style={{
                                             width: '100%',
-                                            padding: '7px 10px',
+                                            padding: '8px 10px',
                                             borderRadius: '9px',
-                                            background: '#ffffff',
+                                            background: 'linear-gradient(135deg, #4c1d95 0%, #6d28d9 52%, #5b21b6 100%)',
                                             border: confirmError && !selectedComp
                                                 ? '2px solid #e11d48'
                                                 : '2px solid #f97316',
-                                            color: selectedPartnerId ? '#0b2545' : '#64748b',
+                                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(91,33,182,0.28)',
+                                            color: '#ffffff',
+                                            colorScheme: 'dark',
                                             fontSize: 'clamp(13px, 3.3vw, 14px)',
                                             fontWeight: 700,
                                             textAlign: 'center',
@@ -1422,11 +1447,11 @@ export default function Login() {
                                             textOverflow: 'ellipsis',
                                         }}
                                     >
-                                        <option value="" style={{ color: '#64748b', background: '#ffffff' }}>
+                                        <option value="" style={{ color: '#e9d5ff', background: '#3b0764' }}>
                                             -- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --
                                         </option>
                                         {partnerCompanies.map((comp) => (
-                                            <option key={comp.id} value={comp.id} style={{ color: '#0b2545', background: '#ffffff' }}>
+                                            <option key={comp.id} value={comp.id} style={{ color: '#ffffff', background: '#3b0764' }}>
                                                 {comp.partnerId} • {comp.name}
                                             </option>
                                         ))}
