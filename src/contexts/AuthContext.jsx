@@ -150,10 +150,15 @@ export function AuthProvider({ children }) {
         const activeUser = auth.currentUser;
         const activeDeviceId = deviceInfo?.deviceId;
         if (activeUser && activeDeviceId) {
-            await update(ref(db, `users/${activeUser.uid}/trusted_devices/${activeDeviceId}`), {
-                verified: false,
-                userName: '',
-            }).catch(() => {});
+            await Promise.all([
+                update(ref(db, `users/${activeUser.uid}/trusted_devices/${activeDeviceId}`), {
+                    verified: false,
+                    userName: '',
+                }).catch(() => {}),
+                update(ref(db, `hospital_trusted_devices/${activeDeviceId}`), {
+                    userName: '',
+                }).catch(() => {}),
+            ]);
         }
         clearStoredPartnerCompany();
         clearOperatorSessionData();

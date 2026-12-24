@@ -48,8 +48,15 @@ export function DeviceVerificationGate() {
   const partnerCompanies = usePartnerCompanies();
   const navigate = useNavigate();
   const [accurateInfo, setAccurateInfo] = useState(deviceInfo);
+  const [signoutNotice, setSignoutNotice] = useState(() => {
+    try {
+      return sessionStorage.getItem('nkp_signout_notice') || '';
+    } catch {
+      return '';
+    }
+  });
   const initialFormatted =
-    deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
+    !signoutNotice && deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
       ? autoFormatThaiFullName(deviceInfo.userName)
       : '';
   const [fullNameInput, setFullNameInput] = useState(initialFormatted);
@@ -174,7 +181,7 @@ export function DeviceVerificationGate() {
           resolvedIp && resolvedIp !== info.ipAddress ? { ...info, ipAddress: resolvedIp } : info
         );
         const validFormatted =
-          info.userName && validateThaiOperatorName(info.userName).valid
+          !signoutNotice && info.userName && validateThaiOperatorName(info.userName).valid
             ? autoFormatThaiFullName(info.userName)
             : '';
         setFullNameInput(validFormatted);
@@ -427,11 +434,19 @@ export function DeviceVerificationGate() {
                 </select>
               </div>
             ) : (
-              <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 p-2 rounded-xl border ${
+              <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 p-2 rounded-xl border-2 ${
                 operatorBlock.blocked
-                  ? 'bg-rose-50/95 border-rose-400'
-                  : 'bg-sky-50/90 border-sky-600/25'
+                  ? 'bg-rose-50/95 border-rose-500'
+                  : 'bg-sky-50/90 border-orange-500'
               }`}>
+                {signoutNotice && (
+                  <div
+                    role="alert"
+                    className="px-2 py-1 rounded-lg bg-orange-50 border border-orange-400 text-orange-700 text-[11px] font-extrabold text-center"
+                  >
+                    {signoutNotice}
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label
                     htmlFor="nkp-gate-full-name"
@@ -458,6 +473,14 @@ export function DeviceVerificationGate() {
                     const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
                     setFullNameInput(nextVal);
                     if (localError) setLocalError('');
+                    if (signoutNotice) {
+                      setSignoutNotice('');
+                      try {
+                        sessionStorage.removeItem('nkp_signout_notice');
+                      } catch {
+                        // Ignore storage restriction
+                      }
+                    }
                   }}
                   onBlur={() => {
                     if (!fullNameInput.trim()) return;
@@ -494,8 +517,8 @@ export function DeviceVerificationGate() {
             {!isAdmin_2 && !partnerCompany && (() => {
               const selectedComp = partnerCompanies.find((c) => c.id === selectedPartnerId) || null;
               return (
-                <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 rounded-xl bg-sky-50/90 border p-2 ${
-                  localError && !selectedComp ? 'border-rose-500' : 'border-sky-600/25'
+                <div className={`w-[92%] max-w-[330px] mx-auto space-y-1.5 rounded-xl bg-sky-50/90 border-2 p-2 ${
+                  localError && !selectedComp ? 'border-rose-500' : 'border-orange-500'
                 }`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label
