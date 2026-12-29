@@ -61,7 +61,7 @@ export default function PartnerCompanyModal({
 
                 <p className="text-[11px] sm:text-[13px] text-blue-100/95 m-0 leading-relaxed font-medium break-words">
                   แตะเลือกชื่อบริษัทด้านล่าง เพื่อเปิด{' '}
-                  <span className="font-extrabold text-amber-300">ระบบค้นหาเลข Jop</span>
+                  <span className="font-extrabold text-amber-300">ระบบค้นหาเลข JOB</span>
                 </p>
               </div>
             </div>

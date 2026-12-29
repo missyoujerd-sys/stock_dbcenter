@@ -804,7 +804,7 @@ export default function JobSearch() {
                       className="bg-gradient-to-b from-[#fef9c3] via-[#facc15] to-[#d97706] bg-clip-text text-transparent"
                       style={{ filter: 'drop-shadow(0 2px 0 rgba(120,53,15,0.9)) drop-shadow(0 5px 12px rgba(0,0,0,0.5))' }}
                     >
-                      ค้นหา Jop
+                      ค้นหา JOB
                     </span>
                   </span>
                   <span className="px-2 py-0.5 sm:px-2.5 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-amber-400/20 text-amber-200 border border-amber-300/45 shadow-xs whitespace-nowrap">
@@ -908,7 +908,7 @@ export default function JobSearch() {
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') handleClearSearch();
                     }}
-                    placeholder="ยิงบาร์โค้ด / เลขที่ Jop / เลขครุภัณฑ์..."
+                    placeholder="ยิงบาร์โค้ด / เลขที่ JOB / เลขครุภัณฑ์..."
                     autoFocus
                     className="w-full pl-11 sm:pl-12 pr-11 sm:pr-12 py-3 sm:py-3.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 text-slate-900 dark:text-white font-semibold text-[16px] sm:text-base shadow-[inset_0_2px_6px_rgba(15,23,42,0.06)] outline-none focus:border-[#123868] dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 transition-all placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
@@ -1063,7 +1063,7 @@ export default function JobSearch() {
               </button>
             ) : (
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                งานที่จบงานแล้วให้กรอกเลขที่ Jop ด้านบนเพื่อค้นหา
+                งานที่จบงานแล้วให้กรอกเลขที่ JOB ด้านบนเพื่อค้นหา
               </span>
             )}
           </div>
@@ -1080,8 +1080,8 @@ export default function JobSearch() {
                   <ScanBarcode size={44} className="text-slate-300 dark:text-slate-700" />
                   <p className="text-sm font-bold text-slate-600 dark:text-slate-300 mb-0">
                     {onlyMyCompany && partnerCompany
-                      ? `ไม่พบรายการเลขที่ Jop ของ ${partnerCompany.name}`
-                      : 'ไม่พบรายการเลขที่ Jop ที่ตรงกับเงื่อนไข'}
+                      ? `ไม่พบรายการเลขที่ JOB ของ ${partnerCompany.name}`
+                      : 'ไม่พบรายการเลขที่ JOB ที่ตรงกับเงื่อนไข'}
                   </p>
                 </>
               ) : (
@@ -1093,7 +1093,7 @@ export default function JobSearch() {
                       : 'ไม่มีงานค้างที่ยังไม่ส่งคืนจบงาน'}
                   </p>
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-0">
-                    หากต้องการตรวจสอบงานที่จบงานไปแล้ว กรุณานำเลขที่ Jop มาค้นหาในช่องด้านบน
+                    หากต้องการตรวจสอบงานที่จบงานไปแล้ว กรุณานำเลขที่ JOB มาค้นหาในช่องด้านบน
                   </p>
                 </>
               )}
@@ -1204,7 +1204,7 @@ export default function JobSearch() {
                 <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-gradient-to-r from-[#0a2240] via-[#123868] to-[#0b3d2e] text-white text-xs uppercase tracking-wider">
-                    <th className="px-3.5 py-3.5 font-extrabold whitespace-nowrap">เลขที่ Jop (หลัก)</th>
+                    <th className="px-3.5 py-3.5 font-extrabold whitespace-nowrap">เลขที่ JOB (หลัก)</th>
                     <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">อุปกรณ์ / S/N / ครุภัณฑ์</th>
                     <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">อาการเสีย / รายละเอียดซ่อม</th>
                     <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">สถานะงาน / ผู้รับซ่อม</th>
@@ -2173,7 +2173,7 @@ export default function JobSearch() {
               <div className="flex items-center gap-2.5">
                 <Settings size={20} className="text-amber-400" />
                 <div>
-                  <h3 className="text-lg font-black m-0">ตั้งค่าเชื่อมต่อ API ค้นหา Jop</h3>
+                  <h3 className="text-lg font-black m-0">ตั้งค่าเชื่อมต่อ API ค้นหา JOB</h3>
                   <p className="text-xs text-slate-300 m-0">เชื่อม API ภายนอก หรือใช้งานร่วมกับข้อมูล Firebase</p>
                 </div>
               </div>

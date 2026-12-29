@@ -821,7 +821,7 @@ export function PremiumPhotoStudioModal({
                     className="w-4 h-4 accent-amber-400 rounded cursor-pointer"
                   />
                   <ShieldCheck size={14} className="text-amber-300" />
-                  <span>ประทับตราเลข Jop &amp; เวลาบนรูปหลักฐาน</span>
+                  <span>ประทับตราเลข JOB &amp; เวลาบนรูปหลักฐาน</span>
                 </label>
 
                 <button

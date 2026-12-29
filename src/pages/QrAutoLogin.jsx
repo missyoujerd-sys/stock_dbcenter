@@ -317,7 +317,7 @@ export default function QrAutoLogin() {
             QR Code เข้าสู่ระบบอัตโนมัติ (สิทธิ์ User)
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 mb-0">
-            สำหรับสแกนเข้าใช้งานระบบค้นหา Jop ยิงบาร์โค้ดอัตโนมัติ (บัญชี: {username})
+            สำหรับสแกนเข้าใช้งานระบบค้นหา JOB ยิงบาร์โค้ดอัตโนมัติ (บัญชี: {username})
           </p>
         </div>
       </div>
@@ -385,7 +385,7 @@ export default function QrAutoLogin() {
                 marginBottom: '22px'
               }}>
                 <ScanLine size={13} />
-                ระบบค้นหา Jop งานซ่อมบำรุงคอมพิวเตอร์
+                ระบบค้นหา JOB งานซ่อมบำรุงคอมพิวเตอร์
               </div>
 
               {/* Elevated Crystal QR Frame */}
@@ -459,7 +459,7 @@ export default function QrAutoLogin() {
                     สิทธิ์การใช้งาน
                   </div>
                   <div style={{ fontSize: '13px', fontWeight: 800, color: theme.accentText }}>
-                    User (ค้นหา Jop)
+                    User (ค้นหา JOB)
                   </div>
                 </div>
                 {showPasswordOnCard && (
@@ -675,7 +675,7 @@ export default function QrAutoLogin() {
               <div className="font-extrabold">การทำงานเมื่อ User สแกน QR Code</div>
               <p className="m-0 leading-relaxed opacity-90">
                 ระบบจะเข้ารหัส token ใน URL อัตโนมัติ เมื่ออุปกรณ์สแกนเปิดลิงก์ ระบบจะล็อกอินบัญชี <strong>{username}</strong> ให้อัตโนมัติ
-                ซ่อนเมนูอื่นทั้งหมด และเปิดหน้า <strong>ค้นหา Jop</strong> พร้อมใช้งานยิงบาร์โค้ดทันที
+                ซ่อนเมนูอื่นทั้งหมด และเปิดหน้า <strong>ค้นหา JOB</strong> พร้อมใช้งานยิงบาร์โค้ดทันที
               </p>
             </div>
           </div>
