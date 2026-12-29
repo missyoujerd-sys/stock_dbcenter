@@ -55,6 +55,7 @@ export function DeviceVerificationGate() {
       return '';
     }
   });
+  const [nameFirstAlert, setNameFirstAlert] = useState('');
   const initialFormatted =
     !signoutNotice && deviceInfo?.userName && validateThaiOperatorName(deviceInfo.userName).valid
       ? autoFormatThaiFullName(deviceInfo.userName)
@@ -446,12 +447,16 @@ export function DeviceVerificationGate() {
                   ? 'bg-rose-50/95 border-rose-500'
                   : 'bg-sky-50/90 border-orange-500'
               }`}>
-                {signoutNotice && (
+                {(nameFirstAlert || signoutNotice) && (
                   <div
                     role="alert"
-                    className="px-2 py-1 rounded-lg bg-orange-50 border border-orange-400 text-orange-700 text-[11px] font-extrabold text-center"
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-extrabold text-center ${
+                      nameFirstAlert
+                        ? 'bg-red-50 border-red-500 text-red-700'
+                        : 'bg-orange-50 border-orange-400 text-orange-700'
+                    }`}
                   >
-                    {signoutNotice}
+                    {nameFirstAlert || signoutNotice}
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -480,6 +485,7 @@ export function DeviceVerificationGate() {
                     const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
                     setFullNameInput(nextVal);
                     if (localError) setLocalError('');
+                    if (nameFirstAlert) setNameFirstAlert('');
                     if (signoutNotice) {
                       setSignoutNotice('');
                       try {
@@ -553,8 +559,29 @@ export function DeviceVerificationGate() {
                     disabled={operatorBlock.blocked || submitting}
                     value={selectedPartnerId}
                     onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                    onMouseDown={(e) => {
+                      if (operatorBlock.blocked || submitting) return;
+                      if (!validateThaiFullNameSingle(fullNameInput).valid) {
+                        e.preventDefault();
+                        setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                        fullNameInputRef.current?.focus();
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (operatorBlock.blocked || submitting) return;
+                      if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key) && !validateThaiFullNameSingle(fullNameInput).valid) {
+                        e.preventDefault();
+                        setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                        fullNameInputRef.current?.focus();
+                      }
+                    }}
                     onChange={(e) => {
                       e.target.setCustomValidity('');
+                      if (!validateThaiFullNameSingle(fullNameInput).valid) {
+                        setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                        fullNameInputRef.current?.focus();
+                        return;
+                      }
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
