@@ -219,7 +219,7 @@ export function normalizeFirebaseRepair(r: RepairRecord): JobRecord {
   const rawStatus = r.status === 'pending' ? 'รอดำเนินการ' : (r.status || 'รอดำเนินการ');
   return {
     id: r.id,
-    jobNumber: r.docNumber || r.id,
+    jobNumber: String(r.docNumber || r.id || '').replace(/^#+/, ''),
     stage,
     stageLabel: stage === 'complete' ? 'ส่งเครื่องจบงาน' : 'รับเครื่องซ่อม',
     status: rawStatus,
@@ -263,7 +263,7 @@ export function normalizePartnerRepairCase(c: Record<string, any>, fallbackKey =
 
   return {
     id: String(c.id || fallbackKey),
-    jobNumber: String(c.caseNo || c.id || fallbackKey),
+    jobNumber: String(c.caseNo || c.id || fallbackKey).replace(/^#+/, ''),
     stage,
     stageLabel: stage === 'complete' ? 'ส่งเครื่องจบงาน' : 'รับเครื่องซ่อม',
     status: PARTNER_STATUS_TH[rawStatus] || rawStatus,
@@ -311,7 +311,7 @@ export function normalizeApiJob(item: Record<string, any>, index: number): JobRe
 
   const jobNumber = String(
     item.jobNumber ?? item.job_no ?? item.jop_no ?? item.jop ?? item.docNumber ?? item.doc_no ?? item.code ?? item.id ?? `API-${index + 1}`
-  );
+  ).replace(/^#+/, '');
   const id = String(item.id ?? item.job_id ?? jobNumber);
   const warrantyRaw = item.isWarranty ?? item.is_warranty ?? item.warranty;
   const isWarranty =
