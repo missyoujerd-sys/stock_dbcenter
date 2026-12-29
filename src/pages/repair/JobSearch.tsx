@@ -183,7 +183,7 @@ export default function JobSearch() {
       playBeep('success');
       setActionBanner({
         ok: true,
-        msg: `ดาวน์โหลดเอกสารหลักฐาน PDF งาน #${selectedJob.jobNumber} เรียบร้อยแล้ว`,
+        msg: `ดาวน์โหลดเอกสารหลักฐาน PDF งาน ${selectedJob.jobNumber} เรียบร้อยแล้ว`,
       });
     } catch (err: any) {
       playBeep('error');
@@ -1113,7 +1113,7 @@ export default function JobSearch() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-400/30 text-sm font-black text-[#0b2545] dark:text-amber-300 font-mono">
-                          #{job.jobNumber}
+                          {job.jobNumber}
                         </div>
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border shrink-0 ${
@@ -1224,7 +1224,7 @@ export default function JobSearch() {
                       {/* Column 1: Prominent Jop Number */}
                       <td className="px-3.5 py-3.5 align-top whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-400/30 text-sm font-black text-[#0b2545] dark:text-amber-300 font-mono tracking-tight shadow-2xs">
-                          <span>#{job.jobNumber}</span>
+                          <span>{job.jobNumber}</span>
                         </div>
                         <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1.5">
                           แจ้ง: {job.reportedDate || job.receivedDate || '-'}
@@ -1371,7 +1371,7 @@ export default function JobSearch() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap">
                       <span className="px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl text-xs sm:text-lg font-black font-mono tracking-wide bg-white text-[#0b2545] border-2 border-amber-300 shadow-[0_4px_14px_rgba(0,0,0,0.35)]">
-                        #{selectedJob.jobNumber}
+                        {selectedJob.jobNumber}
                       </span>
                       <span
                         className={`px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-black shadow-md border border-white/25 ${
@@ -1617,7 +1617,7 @@ export default function JobSearch() {
                                     setLightboxState({
                                       target: slot.key,
                                       imageUrl: slot.photo,
-                                      title: `${slot.fullTitle} (#${selectedJob.jobNumber})`,
+                                      title: `${slot.fullTitle} (${selectedJob.jobNumber})`,
                                       filterLabel: slot.filterLabel,
                                     })
                                   }
