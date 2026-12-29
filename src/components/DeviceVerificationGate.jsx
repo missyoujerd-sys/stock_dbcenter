@@ -447,16 +447,12 @@ export function DeviceVerificationGate() {
                   ? 'bg-rose-50/95 border-rose-500'
                   : 'bg-sky-50/90 border-orange-500'
               }`}>
-                {(nameFirstAlert || signoutNotice) && (
+                {signoutNotice && (
                   <div
                     role="alert"
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-extrabold text-center ${
-                      nameFirstAlert
-                        ? 'bg-red-50 border-red-500 text-red-700'
-                        : 'bg-orange-50 border-orange-400 text-orange-700'
-                    }`}
+                    className="px-2 py-1 rounded-lg bg-orange-50 border border-orange-400 text-orange-700 text-[11px] font-extrabold text-center"
                   >
-                    {nameFirstAlert || signoutNotice}
+                    {signoutNotice}
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -657,6 +653,43 @@ export function DeviceVerificationGate() {
               </>
             )}
           </button>
+
+          {nameFirstAlert && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => {
+                setNameFirstAlert('');
+                fullNameInputRef.current?.focus();
+              }}
+              className="fixed inset-0 z-[10050] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[340px] rounded-3xl p-6 bg-gradient-to-b from-white to-orange-50 border-2 border-orange-400 shadow-[0_24px_60px_-12px_rgba(249,115,22,0.42)] text-center flex flex-col items-center gap-2.5"
+              >
+                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-orange-500 to-rose-600 flex items-center justify-center shadow-[0_0_0_8px_rgba(249,115,22,0.15),0_10px_22px_rgba(225,29,72,0.32)]">
+                  <ShieldAlert size={28} className="text-white" strokeWidth={2.5} />
+                </div>
+                <div className="text-[#0b2545] text-lg font-black leading-snug mt-1">
+                  {nameFirstAlert}
+                </div>
+                <div className="text-slate-500 text-xs font-semibold leading-relaxed">
+                  กรุณากรอกชื่อ-นามสกุล (ภาษาไทย) ในช่องที่ 1 ก่อนเลือกบริษัทคู่ค้า
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameFirstAlert('');
+                    setTimeout(() => fullNameInputRef.current?.focus(), 20);
+                  }}
+                  className="mt-1.5 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-black shadow-[0_8px_18px_-4px_rgba(234,88,12,0.45)] cursor-pointer border-0"
+                >
+                  รับทราบ / กรอกชื่อ-สกุล
+                </button>
+              </div>
+            </div>
+          )}
           </div>
         </form>
       </div>
