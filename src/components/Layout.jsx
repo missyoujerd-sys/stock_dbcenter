@@ -244,7 +244,7 @@ export default function Layout({ children }) {
         { name: "แจ้งซ่อมบริษัท", path: "/repair/entry", icon: Wrench, imgSrc: "/แจ้งซ่อม.png" },
         { name: "แจ้งซ่อมภายใน", path: "/internal-repair", icon: PenTool, imgSrc: "/แจ้งซ่อม.png" },
         { name: "งานซ่อมทั้งหมด", path: "/repair/dashboard", icon: ClipboardList, imgSrc: "/รายงานสรุปแจ้งซ่อม.png" },
-        { name: "ค้นหา Jop", path: "/ฝั่งบริการบริษัทคู่ค้า", icon: ScanBarcode },
+        { name: "ค้นหา JOB", path: "/ฝั่งบริการบริษัทคู่ค้า", icon: ScanBarcode },
         { name: "QR Login (User)", path: "/qr-login", icon: QrCode },
       ]
     : [];
@@ -891,7 +891,7 @@ export default function Layout({ children }) {
             <div className="w-full flex justify-center pt-0.5 pb-0.5">
               <div className="inline-flex flex-col items-center max-w-full">
                 <span className="text-[11.5px] sm:text-[12.5px] font-black text-[#d90429] dark:text-[#ff3b30] font-['Prompt'] tracking-wide leading-tight truncate max-w-full antialiased drop-shadow-[0_1px_0_rgba(255,255,255,0.65)] dark:drop-shadow-none">
-                  {partnerCompany ? `ค้นหา Jop • ${partnerCompany.name}` : 'ระบบค้นหา Jop ของบริษัทคู่ค้า'}
+                  {partnerCompany ? `ค้นหา JOB • ${partnerCompany.name}` : 'ระบบค้นหา JOB ของบริษัทคู่ค้า'}
                 </span>
                 <span
                   aria-hidden="true"
@@ -924,7 +924,7 @@ export default function Layout({ children }) {
           <p className="font-medium m-0">
             {isAdmin_2
               ? `© ${new Date().getFullYear()} ระบบจัดการ Stock พัสดุครุภัณฑ์`
-              : `© ${new Date().getFullYear()} โรงพยาบาลนครพิงค์ • ระบบค้นหา Jop ของบริษัทคู่ค้า`}
+              : `© ${new Date().getFullYear()} โรงพยาบาลนครพิงค์ • ระบบค้นหา JOB ของบริษัทคู่ค้า`}
           </p>
           <div className="flex items-center gap-6 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
             <span>{isAdmin_2 ? 'Dashboard ห้องซ่อมบำรุงคอมพิวเตอร์' : 'MINISTRY OF PUBLIC HEALTH • NAKORNPING HOSPITAL'}</span>
