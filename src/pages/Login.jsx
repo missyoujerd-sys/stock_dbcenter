@@ -163,6 +163,7 @@ export default function Login() {
             return '';
         }
     });
+    const [nameFirstAlert, setNameFirstAlert] = useState('');
     const [selectedPartnerId, setSelectedPartnerId] = useState('');
     const [computerNameInput, setComputerNameInput] = useState('');
     const [mobileBrandInput, setMobileBrandInput] = useState('');
@@ -406,6 +407,7 @@ export default function Login() {
             qrGateSessionRef.current += 1;
             qrGateInitPromiseRef.current = null;
             setConfirmError('');
+        setNameFirstAlert('');
             setShowPartnerModal(false);
             setPendingQrCreds(null);
             setAutoLoginState((prev) => ({ ...prev, active: false }));
@@ -636,6 +638,7 @@ export default function Login() {
         );
         setMacAddressInput(instantDevice?.macAddress || '');
         setConfirmError('');
+        setNameFirstAlert('');
         setOperatorBlock(getOperatorBlockState());
         setShowPartnerModal(false);
         setAutoLoginState({
@@ -809,6 +812,7 @@ export default function Login() {
             setMacAddressInput(detectedDevice?.macAddress || '');
             setEditingMacAddress(false);
             setConfirmError('');
+        setNameFirstAlert('');
             setAutoLoginState({
                 active: true,
                 company,
@@ -880,6 +884,7 @@ export default function Login() {
         clearOperatorBlock();
         setOperatorBlock({ blocked: false, until: 0, remainingMs: 0, strikes: 0 });
         setConfirmError('');
+        setNameFirstAlert('');
         setConfirmingDevice(true);
         try {
             // Ensure background QR auth finished before writing trusted device
@@ -1214,21 +1219,21 @@ export default function Login() {
                             background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
                             border: operatorBlock.blocked ? '2px solid #f43f5e' : '2px solid #f97316',
                         }}>
-                            {signoutNotice && (
+                            {(nameFirstAlert || signoutNotice) && (
                                 <div
                                     role="alert"
                                     style={{
                                         padding: '5px 8px',
                                         borderRadius: '8px',
-                                        background: '#fff7ed',
-                                        border: '1px solid #fb923c',
-                                        color: '#c2410c',
-                                        fontSize: '0.7rem',
+                                        background: nameFirstAlert ? '#fef2f2' : '#fff7ed',
+                                        border: nameFirstAlert ? '1.5px solid #ef4444' : '1px solid #fb923c',
+                                        color: nameFirstAlert ? '#b91c1c' : '#c2410c',
+                                        fontSize: '0.72rem',
                                         fontWeight: 800,
                                         textAlign: 'center',
                                     }}
                                 >
-                                    {signoutNotice}
+                                    {nameFirstAlert || signoutNotice}
                                 </div>
                             )}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1278,6 +1283,7 @@ export default function Login() {
                                     const nextVal = e.target.value.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
                                     setFullNameInput(nextVal);
                                     if (confirmError) setConfirmError('');
+                                    if (nameFirstAlert) setNameFirstAlert('');
                                     if (signoutNotice) {
                                         setSignoutNotice('');
                                         try {
@@ -1422,8 +1428,29 @@ export default function Login() {
                                         disabled={operatorBlock.blocked || confirmingDevice}
                                         value={selectedPartnerId}
                                         onInvalid={(e) => e.target.setCustomValidity('กรุณากรอกข้อมูลให้ครบถ้วน')}
+                                        onMouseDown={(e) => {
+                                            if (operatorBlock.blocked || confirmingDevice) return;
+                                            if (!validateThaiFullNameSingle(fullNameInput).valid) {
+                                                e.preventDefault();
+                                                setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                                                fullNameInputRef.current?.focus();
+                                            }
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (operatorBlock.blocked || confirmingDevice) return;
+                                            if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key) && !validateThaiFullNameSingle(fullNameInput).valid) {
+                                                e.preventDefault();
+                                                setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                                                fullNameInputRef.current?.focus();
+                                            }
+                                        }}
                                         onChange={(e) => {
                                             e.target.setCustomValidity('');
+                                            if (!validateThaiFullNameSingle(fullNameInput).valid) {
+                                                setNameFirstAlert('กรุณาลงชื่อ-สกุลก่อนใช้งาน');
+                                                fullNameInputRef.current?.focus();
+                                                return;
+                                            }
                                             setSelectedPartnerId(e.target.value);
                                             if (confirmError) setConfirmError('');
                                         }}
@@ -1558,6 +1585,7 @@ export default function Login() {
                                 qrGateSessionRef.current += 1;
                                 qrGateInitPromiseRef.current = null;
                                 setConfirmError('');
+        setNameFirstAlert('');
                                 setAutoLoginState((prev) => ({ ...prev, active: false }));
                                 logout().catch(() => {});
                                 setShowRetryQrNotice(true);
