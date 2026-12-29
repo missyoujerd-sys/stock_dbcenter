@@ -502,8 +502,8 @@ export function DeviceVerificationGate() {
                     operatorBlock.blocked
                       ? 'bg-rose-50 border-rose-400 text-rose-900 placeholder:text-rose-400 opacity-70'
                       : localError && !validateThaiFullNameSingle(fullNameInput).valid
-                      ? 'bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-rose-500 text-white placeholder:text-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)]'
-                      : 'bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-orange-500 focus:border-orange-400 text-white placeholder:text-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)]'
+                      ? 'bg-gradient-to-b from-white to-sky-50 border-rose-500 text-[#0b2545] placeholder:text-slate-500 shadow-[inset_0_1px_2px_rgba(14,116,144,0.08),0_2px_6px_rgba(249,115,22,0.10)]'
+                      : 'bg-gradient-to-b from-white to-sky-50 border-orange-500 focus:border-orange-600 text-[#0b2545] placeholder:text-slate-500 shadow-[inset_0_1px_2px_rgba(14,116,144,0.08),0_2px_6px_rgba(249,115,22,0.10)]'
                   }`}
                 />
                 {operatorBlock.blocked && (
@@ -558,16 +558,18 @@ export function DeviceVerificationGate() {
                       setSelectedPartnerId(e.target.value);
                       if (localError) setLocalError('');
                     }}
-                    style={{ textAlignLast: 'center', colorScheme: 'dark' }}
-                    className={`w-full px-2.5 py-2 rounded-lg bg-gradient-to-br from-violet-950 via-violet-700 to-purple-800 border-2 text-[13.5px] sm:text-sm font-bold text-center text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(91,33,182,0.28)] outline-none cursor-pointer disabled:cursor-not-allowed ${
+                    style={{ textAlignLast: 'center', colorScheme: 'light' }}
+                    className={`w-full px-2.5 py-2 rounded-lg bg-gradient-to-b from-white to-sky-50 border-2 text-[13.5px] sm:text-sm font-bold text-center shadow-[inset_0_1px_2px_rgba(14,116,144,0.08),0_2px_6px_rgba(249,115,22,0.10)] outline-none cursor-pointer disabled:cursor-not-allowed ${
                       localError && !selectedComp
-                        ? 'border-rose-500'
-                        : 'border-orange-500'
+                        ? 'border-rose-500 text-rose-700'
+                        : selectedPartnerId
+                        ? 'border-orange-500 text-[#0b2545]'
+                        : 'border-orange-500 text-slate-600'
                     }`}
                   >
-                    <option value="" className="bg-[#3b0764] text-purple-200">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
+                    <option value="" className="bg-white text-slate-500">-- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --</option>
                     {partnerCompanies.map((comp) => (
-                      <option key={comp.id} value={comp.id} className="bg-[#3b0764] text-white">
+                      <option key={comp.id} value={comp.id} className="bg-white text-[#0b2545]">
                         {comp.partnerId} • {comp.name}
                       </option>
                     ))}

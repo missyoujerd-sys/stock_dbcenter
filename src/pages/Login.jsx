@@ -1296,21 +1296,21 @@ export default function Login() {
                                 }}
                                 placeholder="พิมพ์ชื่อ-นามสกุล (ภาษาไทย) *"
                                 autoComplete="name"
-                                className="placeholder:text-white/85"
+                                className="placeholder:text-slate-500"
                                 style={{
                                     width: '100%',
                                     padding: '8px 10px',
                                     borderRadius: '9px',
                                     background: operatorBlock.blocked
                                         ? 'rgba(254,226,226,0.85)'
-                                        : 'linear-gradient(135deg, #4c1d95 0%, #6d28d9 52%, #5b21b6 100%)',
+                                        : 'linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%)',
                                     border: operatorBlock.blocked || (confirmError && !validateThaiFullNameSingle(fullNameInput).valid)
                                         ? '2px solid #e11d48'
                                         : '2px solid #f97316',
                                     boxShadow: operatorBlock.blocked
                                         ? 'none'
-                                        : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(91,33,182,0.28)',
-                                    color: operatorBlock.blocked ? '#881337' : '#ffffff',
+                                        : 'inset 0 1px 2px rgba(14,116,144,0.08), 0 2px 6px rgba(249,115,22,0.10)',
+                                    color: operatorBlock.blocked ? '#881337' : '#0b2545',
                                     fontSize: 'clamp(13px, 3.3vw, 14px)',
                                     lineHeight: 1.35,
                                     fontWeight: 700,
@@ -1431,13 +1431,13 @@ export default function Login() {
                                             width: '100%',
                                             padding: '8px 10px',
                                             borderRadius: '9px',
-                                            background: 'linear-gradient(135deg, #4c1d95 0%, #6d28d9 52%, #5b21b6 100%)',
+                                            background: 'linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%)',
                                             border: confirmError && !selectedComp
                                                 ? '2px solid #e11d48'
                                                 : '2px solid #f97316',
-                                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(91,33,182,0.28)',
-                                            color: '#ffffff',
-                                            colorScheme: 'dark',
+                                            boxShadow: 'inset 0 1px 2px rgba(14,116,144,0.08), 0 2px 6px rgba(249,115,22,0.10)',
+                                            color: selectedPartnerId ? '#0b2545' : '#475569',
+                                            colorScheme: 'light',
                                             fontSize: 'clamp(13px, 3.3vw, 14px)',
                                             fontWeight: 700,
                                             textAlign: 'center',
@@ -1447,11 +1447,11 @@ export default function Login() {
                                             textOverflow: 'ellipsis',
                                         }}
                                     >
-                                        <option value="" style={{ color: '#e9d5ff', background: '#3b0764' }}>
+                                        <option value="" style={{ color: '#64748b', background: '#ffffff' }}>
                                             -- เลือกบริษัทคู่ค้า ร.พ.นครพิงค์ * --
                                         </option>
                                         {partnerCompanies.map((comp) => (
-                                            <option key={comp.id} value={comp.id} style={{ color: '#ffffff', background: '#3b0764' }}>
+                                            <option key={comp.id} value={comp.id} style={{ color: '#0b2545', background: '#ffffff' }}>
                                                 {comp.partnerId} • {comp.name}
                                             </option>
                                         ))}
