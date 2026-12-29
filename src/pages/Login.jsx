@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { ref, get, onValue, set, update } from 'firebase/database';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaExclamation, FaQrcode, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserShield } from 'react-icons/fa';
-import { ArrowRight, Building2, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User, X } from 'lucide-react';
+import { ArrowRight, Building2, Check, CheckCircle2, Clock, Loader2, Lock, Pencil, ShieldAlert, User, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildAutoLoginUrl, decodeAutoLoginToken, isAdmin2Email, isDeviceCenterEmail } from '../utils/autoLoginQr';
 import {
@@ -164,6 +164,11 @@ export default function Login() {
         }
     });
     const [nameFirstAlert, setNameFirstAlert] = useState('');
+    const [confirmSuccessModal, setConfirmSuccessModal] = useState({
+        open: false,
+        userName: '',
+        companyName: '',
+    });
     const [selectedPartnerId, setSelectedPartnerId] = useState('');
     const [computerNameInput, setComputerNameInput] = useState('');
     const [mobileBrandInput, setMobileBrandInput] = useState('');
@@ -906,6 +911,12 @@ export default function Login() {
                 ipAddress: latestDev?.ipAddress || '',
                 deviceBrand: cleanBrand,
             });
+            setConfirmSuccessModal({
+                open: true,
+                userName: nameCheck.cleanName,
+                companyName: activeCompany.name,
+            });
+            await new Promise((resolve) => setTimeout(resolve, 1150));
             navigate(readyInfo?.dest || autoLoginState.dest || '/job-search', { replace: true });
         } catch (err) {
             console.error('Device confirm error:', err);
@@ -1219,21 +1230,21 @@ export default function Login() {
                             background: operatorBlock.blocked ? 'rgba(254,226,226,0.9)' : 'rgba(240,249,255,0.88)',
                             border: operatorBlock.blocked ? '2px solid #f43f5e' : '2px solid #f97316',
                         }}>
-                            {(nameFirstAlert || signoutNotice) && (
+                            {signoutNotice && (
                                 <div
                                     role="alert"
                                     style={{
                                         padding: '5px 8px',
                                         borderRadius: '8px',
-                                        background: nameFirstAlert ? '#fef2f2' : '#fff7ed',
-                                        border: nameFirstAlert ? '1.5px solid #ef4444' : '1px solid #fb923c',
-                                        color: nameFirstAlert ? '#b91c1c' : '#c2410c',
-                                        fontSize: '0.72rem',
+                                        background: '#fff7ed',
+                                        border: '1px solid #fb923c',
+                                        color: '#c2410c',
+                                        fontSize: '0.7rem',
                                         fontWeight: 800,
                                         textAlign: 'center',
                                     }}
                                 >
-                                    {nameFirstAlert || signoutNotice}
+                                    {signoutNotice}
                                 </div>
                             )}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1585,7 +1596,8 @@ export default function Login() {
                                 qrGateSessionRef.current += 1;
                                 qrGateInitPromiseRef.current = null;
                                 setConfirmError('');
-        setNameFirstAlert('');
+                                setNameFirstAlert('');
+                                setConfirmSuccessModal({ open: false, userName: '', companyName: '' });
                                 setAutoLoginState((prev) => ({ ...prev, active: false }));
                                 logout().catch(() => {});
                                 setShowRetryQrNotice(true);
@@ -1620,6 +1632,150 @@ export default function Login() {
                         </button>
                     </div>
                     </div>
+
+                    {nameFirstAlert && (
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            onClick={() => {
+                                setNameFirstAlert('');
+                                fullNameInputRef.current?.focus();
+                            }}
+                            style={{
+                                position: 'fixed',
+                                inset: 0,
+                                zIndex: 10050,
+                                background: 'rgba(15, 23, 42, 0.52)',
+                                backdropFilter: 'blur(6px)',
+                                WebkitBackdropFilter: 'blur(6px)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '16px',
+                            }}
+                        >
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                style={{
+                                    width: '100%',
+                                    maxWidth: '340px',
+                                    borderRadius: '24px',
+                                    padding: '24px 20px 20px',
+                                    background: 'linear-gradient(180deg, #ffffff 0%, #fff7ed 100%)',
+                                    border: '2px solid #fb923c',
+                                    boxShadow: '0 24px 60px -12px rgba(249, 115, 22, 0.42), 0 0 0 5px rgba(251, 146, 60, 0.16)',
+                                    textAlign: 'center',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: '56px',
+                                        height: '56px',
+                                        borderRadius: '999px',
+                                        background: 'linear-gradient(135deg, #f97316 0%, #e11d48 100%)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        boxShadow: '0 0 0 8px rgba(249, 115, 22, 0.15), 0 10px 22px rgba(225, 29, 72, 0.32)',
+                                    }}
+                                >
+                                    <ShieldAlert size={28} color="#ffffff" strokeWidth={2.5} />
+                                </div>
+                                <div style={{ color: '#0b2545', fontSize: '1.12rem', fontWeight: 900, lineHeight: 1.35, marginTop: '4px' }}>
+                                    {nameFirstAlert}
+                                </div>
+                                <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, lineHeight: 1.45 }}>
+                                    กรุณากรอกชื่อ-นามสกุล (ภาษาไทย) ในช่องที่ 1 ก่อนเลือกบริษัทคู่ค้า
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setNameFirstAlert('');
+                                        setTimeout(() => fullNameInputRef.current?.focus(), 20);
+                                    }}
+                                    style={{
+                                        marginTop: '6px',
+                                        width: '100%',
+                                        padding: '10px 16px',
+                                        borderRadius: '12px',
+                                        border: 'none',
+                                        background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+                                        color: '#ffffff',
+                                        fontSize: '0.88rem',
+                                        fontWeight: 900,
+                                        cursor: 'pointer',
+                                        boxShadow: '0 8px 18px -4px rgba(234, 88, 12, 0.45)',
+                                    }}
+                                >
+                                    รับทราบ / กรอกชื่อ-สกุล
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {confirmSuccessModal.open && (
+                        <div
+                            role="status"
+                            aria-live="polite"
+                            style={{
+                                position: 'fixed',
+                                inset: 0,
+                                zIndex: 10060,
+                                background: 'rgba(15, 23, 42, 0.56)',
+                                backdropFilter: 'blur(6px)',
+                                WebkitBackdropFilter: 'blur(6px)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '16px',
+                            }}
+                        >
+                            <div
+                                style={{
+                                    width: '100%',
+                                    maxWidth: '330px',
+                                    borderRadius: '24px',
+                                    padding: '28px 22px',
+                                    background: '#ffffff',
+                                    border: '2px solid #34d399',
+                                    boxShadow: '0 24px 60px -12px rgba(16, 185, 129, 0.42), 0 0 0 5px rgba(16, 185, 129, 0.14)',
+                                    textAlign: 'center',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: '12px',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: '66px',
+                                        height: '66px',
+                                        borderRadius: '999px',
+                                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        boxShadow: '0 0 0 10px rgba(16, 185, 129, 0.14), 0 12px 24px rgba(16, 185, 129, 0.35)',
+                                    }}
+                                >
+                                    <Check size={34} color="#ffffff" strokeWidth={3} />
+                                </div>
+                                <div style={{ color: '#0b2545', fontSize: '1.22rem', fontWeight: 900, lineHeight: 1.3 }}>
+                                    ยืนยันการใช้งานสำเร็จ
+                                </div>
+                                {(confirmSuccessModal.userName || confirmSuccessModal.companyName) && (
+                                    <div style={{ color: '#475569', fontSize: '0.8rem', fontWeight: 700, lineHeight: 1.45 }}>
+                                        {confirmSuccessModal.userName}
+                                        {confirmSuccessModal.companyName ? ` • ${confirmSuccessModal.companyName}` : ''}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
             ) : (
             <div
